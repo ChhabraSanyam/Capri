@@ -111,7 +111,7 @@ On this evidence the candidate transports are fetch-streamed SSE on the runs eve
 
 Docs section "CORS" and [`api_server.py` L647 to L676 and L1340 to L1363](https://github.com/NousResearch/hermes-agent/blob/70f345c5584cfff55df3b510ba880956493a7183/gateway/platforms/api_server.py#L647-L676).
 
-- Off by default. Enabled by listing exact origins, comma-separated, in `API_SERVER_CORS_ORIGINS` (or `cors_origins` in `config.yaml`). For Capri the entry is the hosted origin from `docs/hosting.md`, `https://capri.sanyamchhabra.in`, with no trailing slash.
+- Off by default. Enabled by listing exact origins, comma-separated, in `API_SERVER_CORS_ORIGINS` (or `cors_origins` in `config.yaml`). For Capri the entry is the hosted origin from `docs/hosting.md`, `https://project-capri.sanyamchhabra.in`, with no trailing slash.
 - A `*` entry is accepted by the source. It should not be used, because the key unlocks terminal access.
 - **A request whose `Origin` is not on the list is rejected with HTTP 403**, including preflight. A browser sees this as a network error, the same as a CORS or mixed-content failure. The design already maps that to `network_or_cors`.
 - Allowed request headers: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Hermes-Session-Id`. `X-Hermes-Session-Key` is not in the list, so a browser cannot send it.
@@ -129,7 +129,7 @@ Docs section "CORS" and [`api_server.py` L647 to L676 and L1340 to L1363](https:
 | Trusted certificate | A self-signed certificate on the Hermes front end makes `fetch` fail unless the headset trusts it. | Unconfirmed how Quest Browser handles a cert accepted by visiting the URL first. A publicly trusted cert (Tailscale Serve, Cloudflare Tunnel, Caddy with a real domain) avoids the question. |
 | Local Network Access prompt | Chromium asks before a public site reaches a private or loopback address ([Chrome blog](https://developer.chrome.com/blog/local-network-access)). | Unconfirmed for Quest Browser 156. Only relevant if the HTTPS endpoint resolves to a private IP. |
 | Bind address | Default `API_SERVER_HOST` is loopback. The Quest cannot reach it unless a proxy on the Hermes machine forwards to it, or the host is changed. | Unknown for the user's setup. |
-| CORS | Must list `https://capri.sanyamchhabra.in` (section 8). | Unknown whether the user can set it. |
+| CORS | Must list `https://project-capri.sanyamchhabra.in` (section 8). | Unknown whether the user can set it. |
 | Authenticated SSE | `EventSource` cannot send `Authorization`. Use `fetch` streaming. | Confirmed from source. |
 | Key in the browser | The key is typed on the Setup_Page and stored in the headset's browser storage for this origin only (Requirement 24, `docs/hosting.md`). It grants terminal access on the Hermes host, so anyone with the headset unlocked, or script running on this origin, could use it. The API server docs describe no read-only or per-client scoped key. Source references to "room grants" for hosted rooms exist and were not researched. | User decision. Requirement 19.12 forbids adding a bridge server to hide the key. |
 | Approvals | A run waiting for approval stalls until answered (section 7). | Unknown how the user wants this handled. |
@@ -270,13 +270,13 @@ Unknown `event` names are ignored. Terminal events are exactly `run.completed`, 
 
 ### F. CORS (preflight results)
 
-**[user]** The user set `API_SERVER_CORS_ORIGINS=https://capri.sanyamchhabra.in` and restarted Hermes. Cloudflare Tunnel sits in front.
+**[user]** The user set `API_SERVER_CORS_ORIGINS=https://project-capri.sanyamchhabra.in` and restarted Hermes. Cloudflare Tunnel sits in front.
 
-**[checked]** All three preflights from `Origin: https://capri.sanyamchhabra.in` pass. Each returned:
+**[checked]** All three preflights from `Origin: https://project-capri.sanyamchhabra.in` pass. Each returned:
 
 ```
 HTTP/2 200
-access-control-allow-origin: https://capri.sanyamchhabra.in
+access-control-allow-origin: https://project-capri.sanyamchhabra.in
 access-control-allow-methods: GET, POST, DELETE, OPTIONS
 access-control-allow-headers: Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id
 access-control-max-age: 600

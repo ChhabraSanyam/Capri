@@ -1,6 +1,6 @@
 # Demo_Path: Capri in two minutes
 
-This is the scripted demo for judges and for the demo video (Requirements 8.6, 28.5, 28.6, 28.8, 33.60). It runs seated, with hands only, in Mock Mode from the hosted link `https://capri.sanyamchhabra.in`. Mock Mode needs no smart home and no setup: three virtual bulbs appear in your room. Mock Mode has no agent: Hermes is only there when you connect your own (see the optional Live Mode beat).
+This is the scripted demo for the demo video (Requirements 8.6, 28.5, 28.6, 28.8, 33.60). It runs seated, with hands only, in Mock Mode from the hosted link `https://project-capri.sanyamchhabra.in`. Mock Mode needs no smart home and no setup: three virtual bulbs appear in your room. Mock Mode has no agent: Hermes is only there when you connect your own (see the optional Live Mode beat).
 
 In two minutes it shows passthrough presence, pointing, a voice command, the hacking effect, a quip, the wrist menu with its Commands list, and Capri moving around your room. The floating mic orb, the "Teach me your lights" orb, Quick actions, the hand keyboard, and the scripted "run my evening routine" task are gone from the app, so this path no longer uses them. Every word, label, and gesture below comes from the current code. Where Capri picks one of several lines at random, the script says "for example".
 
@@ -14,9 +14,9 @@ A few terms:
 - **Wrist button**: a small glowing disc that appears on your left wrist while your left palm faces you. Poke it with your right index fingertip to open or close the menu.
 - **Menu**: the panel titled **Capri menu** that the wrist button opens, with the tiles **Status**, **Lights**, **Commands**, **Ask Hermes**, **Give Hermes a task**, and **Close**.
 
-## Try it in 60 seconds (for judges)
+## Try it in 60 seconds
 
-1. In Quest Browser, open `https://capri.sanyamchhabra.in`. Put the controllers down.
+1. In Quest Browser, open `https://project-capri.sanyamchhabra.in`. Put the controllers down.
 2. Tap **Enable microphone** and allow it in the browser prompt. This step is optional. Without it, use the menu (step 6).
 3. Wait for **Voice model ready.** The first visit downloads about 40 MB. Later visits load it from the headset in a few seconds.
 4. Look straight ahead and tap **Enter AR**. Capri appears about 1.25 m in front of you, a little to the right, waves, and says a greeting. Three dark bulbs hang around her.
@@ -169,7 +169,7 @@ Say "turn that on" and "turn that off" in the demo and in the video. With synthe
 
 ## Optional Live Mode beat (your own Home Assistant and Hermes)
 
-This beat needs a Home Assistant reachable over `https://` with `https://capri.sanyamchhabra.in` in its CORS allowed origins, and optionally a Hermes Agent set up as in the README section "Hermes Agent". The README sections "Live Mode" and "Home Assistant: CORS allowed origins" explain the setup. Judges do not need it.
+This beat needs a Home Assistant reachable over `https://` with `https://project-capri.sanyamchhabra.in` in its CORS allowed origins, and optionally a Hermes Agent set up as in the README section "Hermes Agent". The README sections "Live Mode" and "Home Assistant: CORS allowed origins" explain the setup. Skip this beat if you don't have a smart home set up.
 
 1. On the 2D page, open **Connect your own home (optional)**. Fill in **Home Assistant URL** and **Home Assistant long-lived token**. **Hermes URL** and **Hermes key** are optional.
 2. Turn on **Live Mode (use my Home Assistant instead of the virtual bulbs)**, select **Save**, then **Test connections**. Each backend gets one result line. The badge now reads **Live Mode**.

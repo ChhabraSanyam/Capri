@@ -106,7 +106,7 @@ Headset: `TBD` (Quest 3 or 3S). Quest Browser version: `TBD`. Refresh rate seen 
 ## How to take the reading
 
 1. **Open the page with the overlay.**
-   - Hosted build: in Quest Browser open `https://capri.sanyamchhabra.in/?perf=1`.
+   - Hosted build: in Quest Browser open `https://project-capri.sanyamchhabra.in/?perf=1`.
    - Dev server: run `npm run dev`, then run `npx @iwsdk/cli dev status` and open one of the `runtimeUrls.network` addresses with `?perf=1` added, for example `https://192.168.1.107:8081/?perf=1`. Accept the local certificate warning. Over USB instead: run `adb reverse tcp:8081 tcp:8081` and open `https://localhost:8081/?perf=1`.
 2. **Prepare as for the demo.** Put the controllers down so hand tracking is on. Tap **Enable microphone** and allow it. Wait for **Voice model ready.** Look straight ahead and tap **Enter AR**.
 3. **Find the overlay.** It is a small dark card with green or red text, just below the centre of your view. It moves with your head. It is the only thing in Capri that does.

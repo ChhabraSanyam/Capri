@@ -4,10 +4,8 @@ Capri is a spatial AI companion for Meta Quest 3 and 3S, built as a static WebXR
 
 ## Context
 
-- Competition: Meta VR Start Developer Competition 2026, Track Productivity, Division New Experience. Also targeting the "Best Agentic Interaction" special award.
-- Deadline: **Nov 18, 2026, 12:00pm PST**. The spec was written on Nov 16, 2026. The deadline is context only. The plan relies on order and cut-line, not on duration estimates.
 - Hosting: Vercel, served from the root of the user's custom subdomain (Vite `base: '/'`). The user supplies the subdomain and adds the DNS `CNAME` record that Vercel displays.
-- Hard constraints: hands only, no controller code path, usable seated and stationary, a hosted WebXR link, and playable by judges without a smart home through Mock Mode.
+- Hard constraints: hands only, no controller code path, usable seated and stationary, a hosted WebXR link, and playable by anyone without a smart home through Mock Mode.
 
 ## Tiers and cut-line
 

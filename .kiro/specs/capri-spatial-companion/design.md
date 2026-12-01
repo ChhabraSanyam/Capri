@@ -246,7 +246,7 @@ capri/
 
 ### Cut-line (MVD) mapping to modules
 
-The table fixes the order and the cut-line, not durations. Deadline for context: Nov 18, 2026, 12:00pm PST (Requirement 7.9).
+The table fixes the order and the cut-line, not durations.
 
 | Tier | Step | Modules delivered | Requirements |
 |---|---|---|---|
@@ -267,11 +267,11 @@ The table fixes the order and the cut-line, not durations. Deadline for context:
 | Post-MVD | 11 Polish | `ui/{loading,pause,perf-overlay}`, audio mix, comfort check, `docs/{performance-note,comfort-check,demo-path}.md`, `npm run check` added to the `build:vercel` script | 28, 29, 30, 31 |
 | OPTIONAL | Clips | `avatar/clips/*`, `gesture-router` clip branch | 32 |
 
-Schedule risk: the spec was written on Nov 16, 2026 and the deadline is Nov 18, 2026, 12:00pm PST, so the MVD takes most of the available working time and every on-headset check depends on the user being available. The design therefore relies on ordering and cut-lines instead of duration estimates. The MVD is the smallest slice that still satisfies the competition constraints, Post-MVD items are independently removable, and the hand-off notes after each step never block the next step (except the Milestone 0 failure gate and Gate H). The hosted link on the custom subdomain is a mandatory deliverable (Requirements 8.9, 31.1), which is why the first deploy sits inside the MVD (step 8c) and not in polish. It also carries the user-dependent work (custom subdomain, DNS `CNAME`, domain verification in Vercel), so it starts as soon as the MVD modules exist and the user's input can arrive while later work continues.
+Schedule risk: the MVD takes most of the working time and every on-headset check depends on the user being available. The design therefore relies on ordering and cut-lines instead of duration estimates. The MVD is the smallest slice that still satisfies the product constraints, Post-MVD items are independently removable, and the hand-off notes after each step never block the next step (except the Milestone 0 failure gate and Gate H). The hosted link on the custom subdomain is a mandatory deliverable (Requirements 8.9, 31.1), which is why the first deploy sits inside the MVD (step 8c) and not in polish. It also carries the user-dependent work (custom subdomain, DNS `CNAME`, domain verification in Vercel), so it starts as soon as the MVD modules exist and the user's input can arrive while later work continues.
 
 Cut order under schedule pressure (Requirement 7.5): OPTIONAL clips, then Post-MVD remainder (11 polish items one by one, 9, 10b live HA, 8b live Hermes), never an MVD module. If Live HA is cut, the submission still satisfies Requirement 8.8 through Mock Mode.
 
-Hermes inside the MVD: the "one Hermes task" slice is the `AgentBackend` interface, the `Task_Panel`, and the scripted task in Mock Mode (also the judges' stand-in per Requirement 23.5). Gate H is the investigate-then-ask step: no `live-hermes-adapter` code exists before the developer has investigated the real surface and the user has supplied endpoint, authentication, and one working call. If the user supplies these in time, the live adapter replaces the mock for the demo video.
+Hermes inside the MVD: the "one Hermes task" slice is the `AgentBackend` interface, the `Task_Panel`, and the scripted task in Mock Mode (also the no-smart-home stand-in per Requirement 23.5). Gate H is the investigate-then-ask step: no `live-hermes-adapter` code exists before the developer has investigated the real surface and the user has supplied endpoint, authentication, and one working call. If the user supplies these in time, the live adapter replaces the mock for the demo video.
 
 ```mermaid
 flowchart LR
@@ -1079,7 +1079,7 @@ Permissions-Policy: microphone=(self), xr-spatial-tracking=(self), camera=(), ge
 - `'wasm-unsafe-eval'` lets `vosk-browser` compile its WASM module. `worker-src 'self' blob:` allows the inline worker that Vite builds from the `vosk-browser` bundle. `blob:` in `connect-src` and `media-src` covers the model archive and audio buffers that the worker and WebAudio code hand around. `style-src 'unsafe-inline'` is kept for the Setup_Page and UIKit inline styles. The policy is validated on the first deploy (assumption A19), and any needed relaxation is limited to the single directive that fails.
 - `Permissions-Policy` grants `microphone` (Push_To_Talk and Vosk) and `xr-spatial-tracking` (immersive AR, hand tracking, scene understanding) to the page's own origin only, and denies the other powerful features the app never uses.
 - Dev loop: `npm run dev` (HTTPS with the IWSDK-generated dev certificate). Headset access by LAN IP (same Wi-Fi) or `adb reverse` / Chrome port forwarding to `https://localhost:<port>`, with the certificate warning accepted. Cloudflare Tunnel or ngrok are documented as a last resort only (Requirements 30.5 to 30.7). The README describes each.
-- Deliverables (Requirement 31): hosted playable link (Hosted_Site), demo video under 3 minutes, and submission text (Track Productivity, Division New Experience, "Best Agentic Interaction"). They are produced from `docs/demo-video-plan.md`, `docs/submission-text.md`, and `docs/submission-checklist.md`, and the README covers Mock Mode from the hosted link, Live Mode setup, and third-party licenses (Requirements 31.7 to 31.9).
+- Deliverables (Requirement 31): hosted playable link (Hosted_Site), demo video under 3 minutes, and project description text. They are produced from `docs/demo-video-plan.md`, `docs/submission-text.md`, and `docs/submission-checklist.md`, and the README covers Mock Mode from the hosted link, Live Mode setup, and third-party licenses (Requirements 31.7 to 31.9).
 - README sections required by the requirements: privacy statement (stored on device, sent only to configured endpoints, never logged), Mock Mode from the hosted link, Live Mode setup, Home Assistant HTTPS options (Nabu Casa, Tailscale HTTPS, reverse proxy), CORS for Home Assistant (UI path for 2026.8 and later, `cors_allowed_origins` YAML for earlier, both with the custom subdomain origin, for example `https://<custom-subdomain>`, never a shared host), Hermes CORS (after Gate H), same-origin option via `/config/www` (served at `/local/`), third-party assets and licenses, dev server on headset, Demo_Path.
 
 ## Testing Strategy

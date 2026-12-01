@@ -2,7 +2,7 @@
 
 ## Overview
 
-The deadline (Nov 18, 2026, 12:00pm PST) is context only. The plan relies on the order and the cut-line, not on time estimates, and no task asks the user to log or report times. The Milestone 0 spike follows a soft guideline of staying short (about 2 hours of working time) with no timestamp logging.
+The plan relies on the order and the cut-line, not on time estimates, and no task asks the user to log or report times. The Milestone 0 spike follows a soft guideline of staying short (about 2 hours of working time) with no timestamp logging.
 
 Implementation language: TypeScript (Vite, IWSDK, Three.js, `@pixiv/three-vrm`, `vosk-browser`). Tests use Vitest and fast-check. All decision logic lives in pure `src/domain/` modules. XR, audio, and UI code are thin adapters behind ports.
 
@@ -32,7 +32,7 @@ Working rules for the developer agent (Requirements 1, 7, 29, 30):
 
 - [x] 1. Milestone 0: on-headset feasibility spike
   - [x] 1.1 Write the project plan and confirm IWSDK APIs
-    - Create `docs/project-plan.md` with the deadline (Nov 18, 2026, 12:00pm PST), the tier table above, the step order and cut-line from the design cut-line table (no time estimates or budgets), and the proposed project structure
+    - Create `docs/project-plan.md` with the tier table above, the step order and cut-line from the design cut-line table (no time estimates or budgets), and the proposed project structure
     - Read the IWSDK docs and typings for hand tracking, passthrough, planes, meshes, anchors, depth, and audio, and list which APIs are confirmed available
     - Record the working rules in the plan: strict order with the Mock Mode exception, finish and verify each step on the target, cut order (OPTIONAL, then Post-MVD, never MVD), a short non-blocking hand-off note per step (HTTPS dev URL, hosted custom-subdomain URL, tunnel, or `adb reverse`), the three waiting rules (Milestone 0 failure confirmation, Gate H, a specific missing input), vertical slice over breadth, small commits, secrets only on the device through the Setup_Page, immediate failure reporting with the cheapest workaround, and brief explanations of non-obvious steps
     - Present the structure and the cut-line order to the user before scaffolding, then continue unless the user replies with changes
@@ -826,7 +826,7 @@ Working rules for the developer agent (Requirements 1, 7, 29, 30):
 
 - [x] 29. Submission deliverables [POST-MVD]
   - [x] 29.1 Write the submission text
-    - Create `docs/submission-text.md` stating Track Productivity, Division New Experience, and the target of the "Best Agentic Interaction" special award, describing the Avatar, her spatial awareness, and her Persona as the product with Home Assistant and Hermes as plug-in backends
+    - Create `docs/submission-text.md` describing the Avatar, her spatial awareness, and her Persona as the product with Home Assistant and Hermes as plug-in backends
     - _Requirements: 31.3, 31.5, 31.6_
 
   - [x] 29.2 Write the demo video plan
@@ -834,7 +834,7 @@ Working rules for the developer agent (Requirements 1, 7, 29, 30):
     - _Requirements: 31.2, 31.4_
 
   - [x] 29.3 Add the submission checklist and finalise links
-    - Create `docs/submission-checklist.md` listing the hosted playable link, the demo video, the submission text, the README and `vercel.json`, the Demo_Path, and the deadline (Nov 18, 2026, 12:00pm PST), with a placeholder the user fills with the hosted URL
+    - Create `docs/submission-checklist.md` listing the hosted playable link, the demo video, the submission text, the README and `vercel.json`, and the Demo_Path, with a placeholder the user fills with the hosted URL
     - Add the hosted link to `README.md` and `docs/submission-text.md` once the user supplies it
     - _Requirements: 28.7, 28.8, 31.1, 31.10_
 
@@ -988,7 +988,7 @@ Working rules for the developer agent (Requirements 1, 7, 29, 30):
     - _Requirements: 33.49, 33.50, 33.51, 33.52, 33.53, 33.54, 33.55, 33.56, 33.57, 33.58, 33.59, 15.2, 15.3, 20.1_
 
   - [x] 33.10 Update the docs for the new behaviour
-    - Update `docs/demo-path.md`, `docs/demo-video-plan.md`, `docs/submission.md`, `docs/submission-checklist.md`, `README.md`, and `docs/animation-clips.md` where affected: no mic orb, no teach orb, wrist HUD menu, Commands tile, system keyboard, no scripted Hermes routine in Mock Mode, Ask Hermes / Give Hermes a task, teach pointer, boundaryless session, and personal space
+    - Update `docs/demo-path.md`, `docs/demo-video-plan.md`, `docs/description.md`, `docs/submission-checklist.md`, `README.md`, and `docs/animation-clips.md` where affected: no mic orb, no teach orb, wrist HUD menu, Commands tile, system keyboard, no scripted Hermes routine in Mock Mode, Ask Hermes / Give Hermes a task, teach pointer, boundaryless session, and personal space
     - The Mock Mode demo path must no longer use "run my evening routine". Replace that beat with a Commands-tile or spatial beat
     - Run `npm run build` and `npm run check` so README links still resolve, and fix any broken link
     - _Requirements: 33.60, 33.61, 33.62, 28.5, 31.7_

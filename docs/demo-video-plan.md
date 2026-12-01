@@ -2,7 +2,7 @@
 
 The plan for the submission video (Requirements 31.2, 31.4, 33.60, 33.61). The video must be shorter than 3:00. The standard cut runs about 2:15, and the hard ceiling for the exported file is 2:55.
 
-It shows Mock Mode running from the hosted link `https://capri.sanyamchhabra.in`, hands-only interaction, the signature moment (point, speak, hacking effect, real result), the wrist menu with its Commands list, and Capri moving around the room. Hermes appears only in the optional Live Mode shot. Every action, phrase, and on-screen label comes from [`docs/demo-path.md`](demo-path.md), which is written from the current code. The wrist menu, Commands, and spatial beats of that path have not been run on the headset yet, so the test take checks them. Read that file's pre-flight checklist and "Known limits" before recording.
+It shows Mock Mode running from the hosted link `https://project-capri.sanyamchhabra.in`, hands-only interaction, the signature moment (point, speak, hacking effect, real result), the wrist menu with its Commands list, and Capri moving around the room. Hermes appears only in the optional Live Mode shot. Every action, phrase, and on-screen label comes from [`docs/demo-path.md`](demo-path.md), which is written from the current code. The wrist menu, Commands, and spatial beats of that path have not been run on the headset yet, so the test take checks them. Read that file's pre-flight checklist and "Known limits" before recording.
 
 A few terms:
 
@@ -51,11 +51,11 @@ Caption styles used below:
 ### Shot 2. 0:18 to 0:30. Title and the hosted link
 
 - **Take source:** main take, the 2D page before **Enter AR**.
-- **On screen:** Quest Browser with `capri.sanyamchhabra.in` in the address bar, the **Mock Mode** badge, **Microphone: allowed.**, and **Voice model ready.** The hand taps **Enter AR**.
+- **On screen:** Quest Browser with `project-capri.sanyamchhabra.in` in the address bar, the **Mock Mode** badge, **Microphone: allowed.**, and **Voice model ready.** The hand taps **Enter AR**.
 - **Action:** look straight ahead and tap **Enter AR**.
 - **Spoken:** none.
 - **Capri:** not yet visible.
-- **Captions:** title card over the first 3 s: "Capri: a spatial companion for your home". LOWER THIRD: "capri.sanyamchhabra.in · Mock Mode · no setup".
+- **Captions:** title card over the first 3 s: "Capri: a spatial companion for your home". LOWER THIRD: "project-capri.sanyamchhabra.in · Mock Mode · no setup".
 
 ### Shot 3. 0:30 to 0:42. Arrival in the real room
 
@@ -131,7 +131,7 @@ This is the only shot with Hermes. Include it **only if the full beat has been v
 
 - **On screen:** a still of Capri in the room, darkened, with text over it.
 - **Text:**
-  - "Try Capri on Meta Quest 3: **https://capri.sanyamchhabra.in**"
+  - "Try Capri on Meta Quest 3: **https://project-capri.sanyamchhabra.in**"
   - "Works in Mock Mode with zero setup. Open the link, tap Enter AR."
   - "Hands only. Optional Live Mode for your own Home Assistant and Hermes."
 - **Audio:** let Capri's last chirp or idle sound tail off. No new spoken line.
@@ -187,7 +187,7 @@ scrcpy mirrors the headset screen to a computer over adb. It shows a distorted p
 
 ### B-roll: a phone camera filming the room
 
-Film this in every case. It shows the judges what the headset footage cannot: a person seated, with no controllers, pointing and pinching.
+Film this in every case. It shows what the headset footage cannot: a person seated, with no controllers, pointing and pinching.
 
 - Mount a phone on a tripod 2 to 3 m away, at chest height, side-on, landscape, 1080p at 30 fps.
 - Film one full take alongside the headset recording.
@@ -197,7 +197,7 @@ Film this in every case. It shows the judges what the headset footage cannot: a 
 ### Audio capture
 
 - **Game audio:** Capri's recorded lines, chirps, and hacking sounds come out of the headset speakers. Methods A and B record app audio. Keep headset volume near 70 % so the phone mic does not clip.
-- **Your voice:** judges must hear the spoken commands. Use the Camera settings mic option (Method A) if it exists and works while Quest Browser holds the mic. As a safety net, record the phone B-roll audio in every take: it hears your voice and the speakers. In the edit, use the phone track for your voice if the headset track lacks it, and caption every command either way.
+- **Your voice:** spoken commands need to be audible. Use the Camera settings mic option (Method A) if it exists and works while Quest Browser holds the mic. As a safety net, record the phone B-roll audio in every take: it hears your voice and the speakers. In the edit, use the phone track for your voice if the headset track lacks it, and caption every command either way.
 - **Test first:** before the real takes, record 30 s on the 2D page and in AR, saying "turn that on" at a bulb. Play it back and check that passthrough is visible, Capri's voice is audible, your voice is audible, and the command still worked during recording.
 
 ### Takes
@@ -225,7 +225,7 @@ Each main take lasts about 2:00 to 2:30 in real time. Plan about 45 minutes, inc
 - [ ] Audio: no narration over Capri's lines. If you add music, keep it at least 20 dB under her voice and duck it during speech. Normalise to about -14 LUFS integrated, peaks under -1 dBTP.
 - [ ] Mock Mode honesty: no Mock Mode shot shows or implies a Hermes task. If shot 9 is used, its lower thirds say Live Mode.
 - [ ] Privacy: no Home Assistant URL, token, Hermes key, or Live Mode form appears anywhere. Blur anything that slipped in.
-- [ ] Closing card shows `https://capri.sanyamchhabra.in` and "Works in Mock Mode with zero setup" for at least 10 s.
+- [ ] Closing card shows `https://project-capri.sanyamchhabra.in` and "Works in Mock Mode with zero setup" for at least 10 s.
 - [ ] **Length:** under 3:00 is mandatory. The standard cut is about 2:15. Export at 2:55 or less. If over, cut shot 5, then shorten shot 8, then shot 9.
 - [ ] Watch the export once on a phone with the sound off. It must make sense from the captions alone.
 - [ ] Watch it once with sound on headphones. Check that your commands and Capri's lines are audible.

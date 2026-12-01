@@ -1,17 +1,12 @@
 # Submission checklist
 
-The checklist for the Meta VR Start Developer Competition 2026 entry (Requirements 28.7, 28.8, 31.1 to 31.10). Work through the sections in order: the first section deploys the current build, and every later check runs against that deployment.
-
-**Deadline: Nov 18, 2026, 12:00pm PST** (20:00 UTC, which is 01:30 on Nov 19 in India). Aim to submit a few hours early.
+Work through the sections in order: the first section deploys the current build, and every later check runs against that deployment.
 
 | Deliverable | Value | Source |
 | --- | --- | --- |
-| Hosted playable link | https://capri.sanyamchhabra.in | [`hosting.md`](hosting.md) |
+| Hosted playable link | https://project-capri.sanyamchhabra.in | [`hosting.md`](hosting.md) |
 | Demo video (shorter than 3:00) | `VIDEO_URL_TBD` (fill in after upload) | [`demo-video-plan.md`](demo-video-plan.md) |
-| Submission text | Paste from the file | [`submission.md`](submission.md) |
-| Track | Productivity | [`submission.md`](submission.md), "Form fields" |
-| Division | New Experience | same |
-| Special award | Best Agentic Interaction | same |
+| Project description | See the file | [`description.md`](description.md) |
 | README and deploy config | `README.md`, `vercel.json` | [`../README.md`](../README.md), [`../vercel.json`](../vercel.json) |
 | Demo_Path (the 2-minute script) | `docs/demo-path.md` | [`demo-path.md`](demo-path.md) |
 
@@ -68,19 +63,19 @@ The smoke checks (`tools/checks/run-checks.ts`) read `README.md` and every file 
 - [ ] **HTTPS and headers.** On the Mac:
 
   ```sh
-  curl -sI https://capri.sanyamchhabra.in/ | grep -iE '^HTTP/|content-security-policy|permissions-policy|strict-transport-security'
+  curl -sI https://project-capri.sanyamchhabra.in/ | grep -iE '^HTTP/|content-security-policy|permissions-policy|strict-transport-security'
   ```
 
   Expect `HTTP/2 200` and all three headers.
 - [ ] **Fresh profile on desktop.** This proves Mock Mode needs no saved state:
 
   ```sh
-  open -na "Google Chrome" --args --user-data-dir="$(mktemp -d)" https://capri.sanyamchhabra.in
+  open -na "Google Chrome" --args --user-data-dir="$(mktemp -d)" https://project-capri.sanyamchhabra.in
   ```
 
   Expect the **Mock Mode** badge, no setup form in the way, and **Voice model ready** after the 41 MB download. Close that window when done. A desktop browser cannot enter AR, so this does not replace the Quest check.
 - [ ] **Quest Browser, clean state.** In Quest Browser, clear this site's data (Settings, Privacy, Clear browsing data) or open a private window, so no saved credentials or cached model remain. Then:
-  1. Open `https://capri.sanyamchhabra.in`. The page loads with no certificate warning.
+  1. Open `https://project-capri.sanyamchhabra.in`. The page loads with no certificate warning.
   2. The **Mock Mode** badge shows. Do not open **Connect your own home**.
   3. Put the controllers down. Tap **Enable microphone** and allow it.
   4. Wait for **Voice model ready**.
@@ -94,9 +89,9 @@ The smoke checks (`tools/checks/run-checks.ts`) read `README.md` and every file 
 
 These need the headset. Do them before recording the video, because a result can change the build (step 3 below).
 
-- [ ] **Performance readings.** Follow [`performance-note.md`](performance-note.md), "How to take the reading", steps 1 to 10, starting from `https://capri.sanyamchhabra.in/?perf=1`. Fill every `TBD` in the "Quest readings" table, including the headset, Quest Browser version, and refresh rate line. The depth occlusion rows need the dev server (step 8 there); skip them if short of time and leave depth occlusion off.
+- [ ] **Performance readings.** Follow [`performance-note.md`](performance-note.md), "How to take the reading", steps 1 to 10, starting from `https://project-capri.sanyamchhabra.in/?perf=1`. Fill every `TBD` in the "Quest readings" table, including the headset, Quest Browser version, and refresh rate line. The depth occlusion rows need the dev server (step 8 there); skip them if short of time and leave depth occlusion off.
 - [ ] **Comfort check.** In one seated session, tick the boxes in [`comfort-check.md`](comfort-check.md), "Headset check (user)": menu poke reach, ray-pinch reach without turning the shoulders, text readability (including marker labels at 1.8 to 2.2 m), Capri's size at 1.25 m and her personal space, the hacking effect not strobing, and no strain after 10 minutes. Then change the "Reach, readability, and Avatar scale on the headset" row in that file's summary table to the result.
-- [ ] **Task 33 pieces on the headset.** Each one has been tested in code and in the desktop emulator only. Use `https://capri.sanyamchhabra.in` in Mock Mode unless noted. If one fails, add it to "Limitations" in [`submission.md`](submission.md) and to "Known limits" in [`demo-path.md`](demo-path.md).
+- [ ] **Task 33 pieces on the headset.** Each one has been tested in code and in the desktop emulator only. Use `https://project-capri.sanyamchhabra.in` in Mock Mode unless noted. If one fails, add it to "Limitations" in [`description.md`](description.md) and to "Known limits" in [`demo-path.md`](demo-path.md).
   1. **Boundary.** Enter AR and look for the Quest boundary in passthrough. Walk across where it used to be: the bulb markers stay put. With USB remote DevTools, the console shows `[capri:xr-space] reference space: unbounded granted` (or a warning naming the fallback). Fill in the "Headset results" table in [`spike-report.md`](spike-report.md), section "Follow-up, 2026-11-18: boundaryless session".
   2. **Wrist menu.** With the left palm facing you, the dot appears within about a quarter second and hides when you turn the palm away. A right index poke opens the menu straight ahead, a little below eye level; a second poke closes it. The menu stays in place when you turn your head, closes after 30 s untouched, and closes when a row runs. Note whether Quest's own palm menu icon shows over the dot or opens during the poke. A left pinch with the palm down still talks.
   3. **System keyboard.** On **Commands**, poke **Type**. The Quest system keyboard shows (at once, or after one pinch), Capri pauses while it is up, and **turn desk lamp off** plus Done switches the desk lamp off. If the menu shows **Text entry is not available here** instead, the keyboard is unsupported in this session. Fill in the "Headset checks" table in `spike-report.md`, section "Follow-up, 2026-11-18: Quest system keyboard".
@@ -104,15 +99,15 @@ These need the headset. Do them before recording the video, because a result can
   5. **Hair.** Watch Capri for 15 s, then turn your head quickly and stop. Her hair hangs down and settles within about 2 s. It never floats up or sticks out.
   6. **Personal space.** Lean toward Capri: she holds her spot. Stand up and step to within about half a metre of her: she steps aside, not back. Face a nearby wall and say **"go away"**: she stays on your side of the wall.
 - [ ] **If a result changes the build** (the performance note says the frame time is over budget, or depth occlusion holds the budget and `depthOcclusion` goes to `true` in `src/config/feature-flags.ts`): make the change, repeat section 1, and repeat the Quest steps in section 2 on the new deployment.
-- [ ] **Update the submission text.** In [`submission.md`](submission.md), "Limitations", rewrite "Frame time on the headset is not measured yet" and "Comfort on the headset is not checked yet" with the results, or delete them if both passed. Commit and push the filled-in docs:
+- [ ] **Update the submission text.** In [`description.md`](description.md), "Limitations", rewrite "Frame time on the headset is not measured yet" and "Comfort on the headset is not checked yet" with the results, or delete them if both passed. Commit and push the filled-in docs:
 
   ```sh
-  git add docs/performance-note.md docs/comfort-check.md docs/submission.md
+  git add docs/performance-note.md docs/comfort-check.md docs/description.md
   git commit -m "Record Quest performance and comfort results"
   git push origin main
   ```
 
-- [ ] **Optional: live Home Assistant.** Only needed if the video uses shot 9 or the text claims a tested Live Mode. Follow the README section "Live Mode": HTTPS URL, long-lived token, and `https://capri.sanyamchhabra.in` in the CORS allowed origins. Then on the headset follow "Configure Live Mode on the headset", steps 1 to 7. Expect a success line for Home Assistant from **Test connections**, and the menu's **Status** tile in AR reading Live Mode with Home Assistant connected. Teach one real lamp (menu, **Lights**, **Teach a light**), then point at it and say "turn that off". The real lamp turns off when the pulse lands. If anything fails, use "Troubleshooting Live Mode" in the README, including the `curl -i -X OPTIONS` preflight check.
+- [ ] **Optional: live Home Assistant.** Only needed if the video uses shot 9 or the text claims a tested Live Mode. Follow the README section "Live Mode": HTTPS URL, long-lived token, and `https://project-capri.sanyamchhabra.in` in the CORS allowed origins. Then on the headset follow "Configure Live Mode on the headset", steps 1 to 7. Expect a success line for Home Assistant from **Test connections**, and the menu's **Status** tile in AR reading Live Mode with Home Assistant connected. Teach one real lamp (menu, **Lights**, **Teach a light**), then point at it and say "turn that off". The real lamp turns off when the pulse lands. If anything fails, use "Troubleshooting Live Mode" in the README, including the `curl -i -X OPTIONS` preflight check.
 - [ ] **Optional: live Hermes.** Same session, with **Hermes URL** and **Hermes key** filled in. Each item below closes one open point in [`hermes-integration.md`](hermes-integration.md), section "H. Still unconfirmed". Write the result next to the matching item in that section.
   1. **Test connections** shows a success line for Hermes. This is the first authenticated call from Quest Browser (section G).
   2. In the menu, the Hermes tiles read **Ask Hermes** and **Give Hermes a task** (not **Set up Hermes on the 2D page**). Poke **Ask Hermes** (or say "ask hermes"), type a free-form question on the system keyboard, and press Done. Capri answers with a bubble and not with the Tier 1 fallback line. That confirms the model returns bare Response_Contract JSON (item 3). Note how many seconds the reply took (item 6).
@@ -138,12 +133,12 @@ These need the headset. Do them before recording the video, because a result can
 
 ## 5. Submission form (Requirements 31.3, 31.5, 31.10)
 
-- [ ] Paste the fields from [`submission.md`](submission.md), "Form fields": title, tagline, playable link `https://capri.sanyamchhabra.in`, platform, input, play position.
-- [ ] Select **Track: Productivity**, **Division: New Experience**, and the special award **Best Agentic Interaction**.
+- [ ] Paste the fields from [`description.md`](description.md), "Quick reference": title, tagline, playable link `https://project-capri.sanyamchhabra.in`, platform, input, play position.
+- [ ] Fill in any track, category, or award fields the submission form requires.
 - [ ] Paste the description: the "Long version" if the form allows about 550 words, else the "Short version". Add "How to try it" if the form has an instructions field. Paste the remaining sections where the form has room for them.
 - [ ] Paste the video link.
 - [ ] If the form asks for a source or docs link, give the repository and point to `README.md` (Mock Mode from the hosted link, Live Mode setup, third-party licenses).
-- [ ] Submit before **Nov 18, 2026, 12:00pm PST**. Keep the confirmation email or screenshot.
+- [ ] Submit before the deadline. Keep the confirmation email or screenshot.
 
 ## 6. Final link check
 
@@ -154,4 +149,4 @@ These need the headset. Do them before recording the video, because a result can
   ```
 
   The line `PASS  README links resolve` must appear.
-- [ ] The hosted link in the README, `docs/submission.md`, the video's title card and closing card, and the form all read `https://capri.sanyamchhabra.in`.
+- [ ] The hosted link in the README, `docs/description.md`, the video's title card and closing card, and the form all read `https://project-capri.sanyamchhabra.in`.

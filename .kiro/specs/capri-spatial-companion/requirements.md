@@ -6,7 +6,7 @@ Capri (working title) is a spatial AI companion for Meta Quest, delivered as a W
 
 The signature moment: the user points at a light and says "turn that off". The Avatar looks where the user points, flicks her hand, streams red/magenta "hacking" sparks and glitch lines from her hand toward the light, the light switches off, and she quips.
 
-Submission context: Meta VR Start Developer Competition 2026, Track Productivity, Division New Experience, also targeting the "Best Agentic Interaction" special award. The deadline is Nov 18, 2026, 12:00pm PST. The spec was written on Nov 16, 2026, which leaves two days. The primary builder is the agent because the user has no prior VR experience, so each on-headset step must be explained briefly and the user must be told exactly what to do on the headset.
+Context: the primary builder is the agent because the user has no prior VR experience, so each on-headset step must be explained briefly and the user must be told exactly what to do on the headset.
 
 Hardware and services: Meta Quest 3 or 3S, a real Home Assistant instance with several smart lights, and a self-hosted Hermes agent. The Home Assistant URL, long-lived token, light entity IDs, Hermes endpoint, Hermes authentication, and a Hermes example call are supplied by the user at the time they are needed and are never hard-coded. The app is hosted on Vercel at a custom subdomain that the user supplies and connects to Vercel with a DNS `CNAME` record.
 
@@ -188,15 +188,15 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 6. WHEN a step is finished, THE developer SHALL give the user a Hand_Off_Note stating what to test, what the user should see, and how to open the build on the headset using the HTTPS dev URL, the hosted Custom_Subdomain URL, a tunnel, or `adb reverse`, and SHALL continue to the next task without waiting for the user's reply.
 7. THE developer SHALL prefer a working demoable vertical slice over breadth.
 8. THE developer SHALL make small commits.
-9. THE project plan SHALL record the deadline of Nov 18, 2026, 12:00pm PST as context, together with the step order and the cut-line ordering, and SHALL NOT contain per-step time estimates or time budgets.
+9. THE project plan SHALL record the step order and the cut-line ordering, and SHALL NOT contain per-step time estimates or time budgets.
 10. THE developer SHALL read the official IWSDK documentation and confirm which hand-tracking, passthrough, plane, mesh, anchor, depth, and audio APIs are available before starting Step 1.
 11. THE developer SHALL propose a project structure and a milestone plan, ordered by the cut-line and without time estimates, before scaffolding.
 12. THE developer SHALL wait for the user only (a) after a Milestone 0 failure, for confirmation of the proposed workaround (Requirement 1.7), (b) at the Hermes investigate-then-ask gate (Requirement 19.1 and 19.2), and (c) when a specific input is missing, such as the voice engine, the Custom_Subdomain, the Home Assistant details, or the Hermes details.
 13. THE developer SHALL NOT ask the user to log timestamps, report elapsed time, or give headset time as part of a Hand_Off_Note or a step.
 
-### Requirement 8: Hard competition constraints
+### Requirement 8: Hard product constraints
 
-**User Story:** As a competition entrant, I want the product to satisfy the competition rules, so that the entry qualifies.
+**User Story:** As a user, I want the product to satisfy hard usability constraints, so that it works for everyone on a headset.
 
 #### Acceptance Criteria
 
@@ -207,7 +207,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 5. THE Capri_App SHALL require no walking, teleportation, or standing movement for any interaction.
 6. WHEN a first-time user opens the Hosted_Site, THE Capri_App SHALL reach a satisfying interactive state within 10 minutes of the user starting.
 7. THE Capri_App SHALL implement the Avatar, its spatial awareness, and its Persona as native Capri_App components, with Home Assistant and Hermes as replaceable plug-in backends.
-8. THE Capri_App SHALL be playable by judges without a smart home through Mock_Mode.
+8. THE Capri_App SHALL be playable by anyone without a smart home through Mock_Mode.
 9. THE Capri_App SHALL be delivered as a hosted WebXR link.
 
 ### Requirement 9: Step 1, scaffold and passthrough
@@ -474,7 +474,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 
 ### Requirement 23: Step 10, demo and mock mode
 
-**User Story:** As a judge without a smart home, I want to experience the full loop with zero configuration, so that I can evaluate Capri.
+**User Story:** As a user without a smart home, I want to experience the full loop with zero configuration, so that I can evaluate Capri.
 
 #### Acceptance Criteria
 
@@ -614,7 +614,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 
 ### Requirement 31: Deliverables
 
-**User Story:** As a competition entrant, I want all required deliverables defined, so that the submission is complete.
+**User Story:** As a developer, I want all required deliverables defined, so that the deliverable set is complete.
 
 #### Acceptance Criteria
 
@@ -622,12 +622,11 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 2. THE Submission_Package SHALL include a demo video shorter than 3 minutes.
 3. THE Submission_Package SHALL include submission text.
 4. THE demo video SHALL show Mock_Mode working from the hosted link, hands-only interaction, the signature moment, and one Hermes task. **Superseded in part by Requirement 33.60:** the Mock_Mode part shows no scripted Hermes task.
-5. THE submission text SHALL state the Track as Productivity, the Division as New Experience, and the target of the "Best Agentic Interaction" special award.
-6. THE submission text SHALL describe Capri's Avatar, spatial awareness, and Persona as the product, with Home Assistant and Hermes as plug-in backends.
-7. THE README SHALL describe how to run Mock_Mode from the hosted link with no setup.
-8. THE README SHALL describe how to configure Live_Mode.
-9. THE README SHALL list third-party assets with their licenses.
-10. THE Submission_Package SHALL be ready before Nov 18, 2026, 12:00pm PST.
+5. THE submission text SHALL describe Capri's Avatar, spatial awareness, and Persona as the product, with Home Assistant and Hermes as plug-in backends.
+6. THE README SHALL describe how to run Mock_Mode from the hosted link with no setup.
+7. THE README SHALL describe how to configure Live_Mode.
+8. THE README SHALL list third-party assets with their licenses.
+9. THE Submission_Package SHALL be complete before the target deadline.
 
 ### Requirement 32: OPTIONAL retargeted animation clips
 
