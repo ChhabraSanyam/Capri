@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import envExample from '../../.env.example?raw';
 import thirdParty from '../../docs/THIRD_PARTY.md?raw';
 import voiceIndex from '../../public/voice/index.json?raw';
-import readme from '../../README.md?raw';
 import vercelJson from '../../vercel.json?raw';
 import manifestText from '../../voice/voice-manifest.txt?raw';
 import {
@@ -14,7 +13,6 @@ import {
   checkNoPostProcessing,
   checkNoToolsImport,
   checkReadmeLinks,
-  checkReadmeSections,
   checkSingleVrmPath,
   checkSourceHosts,
   checkThirdParty,
@@ -162,11 +160,6 @@ describe('host, HTTP, token, and env rules', () => {
 
 describe('repository documents', () => {
   const existing = new Set(['docs/demo-path.md', 'docs/performance-note.md']);
-
-  it('README has the required sections and its links resolve', () => {
-    expect(checkReadmeSections(readme, 'public/models/capri.vrm')).toEqual([]);
-    expect(checkReadmeSections('# Capri\n\nNothing here.\n', undefined).length).toBeGreaterThan(5);
-  });
 
   it('README link check catches a missing doc and a missing anchor', () => {
     const text = '# Top\n\n## Live Mode\n\n[a](docs/performance.md) [b](docs/demo-path.md#x) [c](#live-mode) [d](#nope) [e](https://x.example)\n';

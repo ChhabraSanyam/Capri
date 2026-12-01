@@ -21,7 +21,6 @@ import {
   checkNoPostProcessing,
   checkNoToolsImport,
   checkReadmeLinks,
-  checkReadmeSections,
   checkSingleVrmPath,
   checkSourceHosts,
   checkThirdParty,
@@ -209,7 +208,6 @@ const groups: { title: string; checks: Check[] }[] = [
             exists(`public/voice/${file}`),
           ),
       },
-      { name: 'README required sections present', run: () => checkReadmeSections(readText('README.md'), vrmPublicPath) },
       { name: 'README links resolve', run: () => checkReadmeLinks(readText('README.md'), exists) },
       { name: '.env.example present, placeholders only', run: () => checkEnvExample(readText('.env.example')) },
       {

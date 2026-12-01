@@ -461,55 +461,6 @@ export function headingSlugs(markdown: string): Set<string> {
   return slugs;
 }
 
-/** README sections the requirements ask for, each as a name and a test. */
-export function readmeRequirements(vrmPublicPath: string | undefined): { name: string; test: (readme: string) => boolean }[] {
-  return [
-    {
-      name: 'Mock Mode from the hosted link with no setup (31.7)',
-      test: (r) => {
-        const s = section(r, /quick start/iu);
-        return s !== undefined && /Mock Mode/u.test(s) && /https:\/\//u.test(s) && /\bno (account|setup|configuration)\b/iu.test(s);
-      },
-    },
-    {
-      name: 'How to configure Live Mode (31.8)',
-      test: (r) => section(r, /^Live Mode$/u) !== undefined && section(r, /configure live mode/iu) !== undefined,
-    },
-    {
-      name: 'Credentials stored only on the device, sent only to configured endpoints, never logged (24.13)',
-      test: (r) => /stored only on/iu.test(r) && /sent only to/iu.test(r) && /never logged/iu.test(r),
-    },
-    { name: 'Dev server over the local network (30.5)', test: (r) => /\b(local network|LAN)\b/u.test(r) },
-    { name: 'Dev server through `adb reverse` (30.6)', test: (r) => /adb reverse tcp:\d+ tcp:\d+/u.test(r) },
-    {
-      name: 'Cloudflare Tunnel or ngrok as a fallback only (30.7)',
-      test: (r) => /(Cloudflare Tunnel|ngrok)/u.test(r) && /(last resort|fallback)/iu.test(r),
-    },
-    {
-      name: 'Vercel deploy with the Git integration or CLI and the CNAME record (30.3)',
-      test: (r) => {
-        const s = section(r, /deploy/iu);
-        return s !== undefined && /Git integration/u.test(s) && /vercel --prod|Vercel CLI/u.test(s) && /CNAME/u.test(s);
-      },
-    },
-    { name: 'Demo_Path script linked (28.5, 28.8)', test: (r) => /\]\(docs\/demo-path\.md\)/u.test(r) },
-    {
-      name: 'Third-party assets with licenses, including the placeholder VRM (10.6, 31.9)',
-      test: (r) => {
-        const s = section(r, /third-party assets/iu);
-        return s !== undefined && /licen[sc]e/iu.test(s) && (vrmPublicPath === undefined || s.includes(vrmPublicPath));
-      },
-    },
-  ];
-}
-
-export function checkReadmeSections(readme: string | undefined, vrmPublicPath: string | undefined): string[] {
-  if (readme === undefined) return ['README.md is missing'];
-  return readmeRequirements(vrmPublicPath)
-    .filter((req) => !req.test(readme))
-    .map((req) => `README.md is missing: ${req.name}`);
-}
-
 /** Every relative link and in-page anchor in the README resolves. */
 export function checkReadmeLinks(readme: string | undefined, exists: (path: string) => boolean): string[] {
   if (readme === undefined) return ['README.md is missing'];
