@@ -18,19 +18,17 @@ import { findOutOfLexicon, type Lexicon } from './lexicon.js';
 import {
   AVATAR_HEADS,
   BUILTIN_PLACE_NAMES,
-  CHAT_PHRASES,
   COLOR_NAMES,
   DEICTIC_PHRASES,
   DEVICE_VERBS,
   FILLER_WORDS,
+  GREETING_PHRASES,
   HERMES_PROMPT_PHRASES,
   LOOK_AT_ME_PHRASE,
   MINUTE_UNITS,
-  PERCH_SURFACES,
   SIT_SURFACES,
   SPLIT_PARTICLES,
   SPLIT_VERB_WORDS,
-  TASK_PHRASES,
   TIMER_NUMBER_WORDS,
   timerUtterances,
   UNK,
@@ -45,10 +43,8 @@ export interface GrammarInput {
   readonly lexicon?: Lexicon;
 }
 
-const SIT_PHRASES = [
-  ...SIT_SURFACES.map((s) => `${AVATAR_HEADS.sit_on} the ${s}`),
-  ...PERCH_SURFACES.map((s) => `${AVATAR_HEADS.perch_on} the ${s}`),
-];
+/** "sit on the table", "sit on the couch". "sit on the desk" is a parser alias and adds no phrase. */
+const SIT_PHRASES = SIT_SURFACES.map((s) => `${AVATAR_HEADS.sit_on} the ${s}`);
 const HERMES_PHRASES = HERMES_PROMPT_PHRASES.map((p) => p.phrase);
 
 function spoken(names: readonly string[]): string[] {
@@ -76,15 +72,13 @@ function fragmentPhrases(input: GrammarInput): string[] {
     AVATAR_HEADS.go_away,
     ...SIT_PHRASES,
     LOOK_AT_ME_PHRASE,
-    AVATAR_HEADS.look_at,
     AVATAR_HEADS.point_at,
     AVATAR_HEADS.remember_place,
     AVATAR_HEADS.set_timer,
     ...TIMER_NUMBER_WORDS,
     ...MINUTE_UNITS,
     ...placeNames(input),
-    ...CHAT_PHRASES,
-    ...TASK_PHRASES.map((t) => t.phrase),
+    ...GREETING_PHRASES,
     ...HERMES_PHRASES,
     ...FILLER_WORDS,
   ];
@@ -92,7 +86,6 @@ function fragmentPhrases(input: GrammarInput): string[] {
 
 function utterancePhrases(input: GrammarInput): string[] {
   const targets = [...DEICTIC_PHRASES, ...deviceNames(input)];
-  const places = placeNames(input);
   const out: string[] = [];
   for (const entry of DEVICE_VERBS) {
     if (entry.verb === 'set_color') {
@@ -111,12 +104,10 @@ function utterancePhrases(input: GrammarInput): string[] {
     }
   }
   out.push(AVATAR_HEADS.come_here, AVATAR_HEADS.go_away, LOOK_AT_ME_PHRASE, ...SIT_PHRASES);
-  for (const target of [...targets, ...places]) {
-    out.push(`${AVATAR_HEADS.look_at} ${target}`, `${AVATAR_HEADS.point_at} ${target}`);
-  }
-  for (const place of places) out.push(`${AVATAR_HEADS.remember_place} ${place}`);
+  for (const target of targets) out.push(`${AVATAR_HEADS.point_at} ${target}`);
+  for (const place of placeNames(input)) out.push(`${AVATAR_HEADS.remember_place} ${place}`);
   out.push(...timerUtterances());
-  out.push('that one', 'this one', ...CHAT_PHRASES, ...TASK_PHRASES.map((t) => t.phrase), ...HERMES_PHRASES);
+  out.push('that one', 'this one', ...GREETING_PHRASES, ...HERMES_PHRASES);
   return out;
 }
 

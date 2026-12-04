@@ -111,12 +111,16 @@ export const CONFIRM_PHRASES: readonly string[] = ['that one', 'this one'];
 // Avatar abilities
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The spoken avatar commands (task 34.4, Requirement 34.32): come here, go away, sit on the table or
+ * the couch, point at that, remember this as a name, set a timer, and "look at me" below. There is no
+ * perch command and no "look at a place" command: perching stays an internal ability that Hermes can
+ * request, and a remembered place is used by Hermes actions.
+ */
 export const AVATAR_HEADS = {
   come_here: 'come here',
   go_away: 'go away',
   sit_on: 'sit on',
-  perch_on: 'perch on',
-  look_at: 'look at',
   point_at: 'point at',
   remember_place: 'remember this as',
   set_timer: 'set a timer for',
@@ -125,18 +129,28 @@ export const AVATAR_HEADS = {
 /** "look at me" (task 33.9): she turns her head and eyes back to the user. A whole phrase. */
 export const LOOK_AT_ME_PHRASE = 'look at me';
 
-/** Surfaces the grammar offers after "sit on the". Typed text may name others. */
-export const SIT_SURFACES: readonly string[] = ['desk', 'table', 'couch'];
-
-/** Surfaces the grammar offers after "perch on the" (task 33.9). She perches on a table edge. */
-export const PERCH_SURFACES: readonly string[] = ['table'];
+/**
+ * The surfaces "sit on the" takes, and the only ones the grammar lists (task 34.4, Requirements
+ * 34.28, 34.30): `table` stands for every table-class Surface (table and desk), `couch` is its own
+ * Surface label.
+ */
+export const SIT_SURFACES: readonly string[] = ['table', 'couch'];
 
 /**
- * Place names the recogniser can hear for "remember this as" and "look at". A restricted grammar
- * cannot transcribe a new name, so spoken names come from this list plus the places already
- * remembered. Any other name is typed on the System_Keyboard.
+ * Words the parser accepts after "sit on the" and maps to a listed surface (Requirement 34.29).
+ * "desk" is the same table-class Surface as "table", so "sit on the desk" gives the same intent. The
+ * grammar does not list it: it adds no phrase, so the Commands list and the Vosk fragments stay one
+ * entry each.
  */
-export const BUILTIN_PLACE_NAMES: readonly string[] = ['desk', 'shelf', 'window', 'door', 'bed', 'tv', 'kitchen'];
+export const SIT_ALIASES: Readonly<Record<string, string>> = { desk: 'table' };
+
+/**
+ * Place names the recogniser can hear for "remember this as". A restricted grammar cannot
+ * transcribe a new name, so spoken names come from this short list plus the places already
+ * remembered. Any other name is typed on the System_Keyboard. "desk" and "shelf" are not here: the
+ * desk is a table-class Surface she already knows, and a shelf is not somewhere a person marks.
+ */
+export const BUILTIN_PLACE_NAMES: readonly string[] = ['window', 'door', 'bed', 'tv', 'kitchen'];
 
 export const MINUTE_UNITS: readonly string[] = ['minutes', 'minute'];
 
@@ -162,35 +176,26 @@ export function timerUtterances(): string[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Chat and tasks
+// Greetings and the Hermes entry
 // ---------------------------------------------------------------------------------------------
-
-/** Wake and chat phrases. The first is the wake phrase the parser may strip from a longer command. */
+/** The wake phrase the parser may strip from a longer command ("hey capri turn off that"). */
 export const WAKE_PHRASE = 'hey capri';
-export const CHAT_PHRASES: readonly string[] = [
-  WAKE_PHRASE,
-  'hello',
-  'how are you',
-  'good morning',
-  'what can you do',
-  'tell me a joke',
-];
-
 /**
- * Task kinds. The three phrase kinds come from `TASK_PHRASES`; `custom` is a task typed on the
- * System_Keyboard from the "Give Hermes a task" tile (task 33.9), which Hermes reads as free text.
+ * Greetings (task 34.6, Requirement 34.60). Each is a whole phrase that Capri answers locally with a
+ * greeting-situation voice line and a wave. A greeting never goes to Hermes: "ask hermes" is the only
+ * way there.
+ */
+export const GREETING_PHRASES: readonly string[] = ['hi', 'hello', 'hey', WAKE_PHRASE, 'hi capri', 'hello capri'];
+/**
+ * What a Hermes request is called in the Task_Panel title and the Persona's lines. Every Ask Hermes
+ * request is `custom` since task 34.5: Hermes decides whether the text needs steps. The other kinds
+ * are labels only; no phrase produces them any more (task 34.6).
  */
 export type TaskKind = 'routine' | 'watch' | 'research' | 'custom';
-
-export const TASK_PHRASES: readonly { readonly kind: Exclude<TaskKind, 'custom'>; readonly phrase: string }[] = [
-  { kind: 'routine', phrase: 'run my evening routine' },
-  { kind: 'watch', phrase: 'watch the door' },
-  { kind: 'research', phrase: 'research it and tell me when done' },
-];
-
 /**
  * Spoken phrases that open a Hermes prompt on the System_Keyboard (task 33.9, Requirement 33.57).
- * "ask hermes" opens the Ask Hermes prompt; the typed question then goes to Hermes as chat.
+ * "ask hermes" opens the Ask Hermes prompt; the typed text then goes to Hermes as one run. It is the
+ * only way to reach Hermes (task 34.6, Requirement 34.58).
  */
 export type HermesPromptMode = 'ask';
 export const HERMES_PROMPT_PHRASES: readonly { readonly mode: HermesPromptMode; readonly phrase: string }[] = [
@@ -216,11 +221,9 @@ export interface PhraseTable {
   readonly avatarHeads: typeof AVATAR_HEADS;
   readonly lookAtMe: string;
   readonly sitSurfaces: readonly string[];
-  readonly perchSurfaces: readonly string[];
   readonly builtinPlaceNames: readonly string[];
   readonly timerMinutes: { readonly min: number; readonly max: number };
-  readonly chatPhrases: readonly string[];
-  readonly taskPhrases: typeof TASK_PHRASES;
+  readonly greetingPhrases: readonly string[];
   readonly hermesPromptPhrases: typeof HERMES_PROMPT_PHRASES;
 }
 
@@ -234,26 +237,24 @@ export const PHRASE_TABLE: PhraseTable = {
   avatarHeads: AVATAR_HEADS,
   lookAtMe: LOOK_AT_ME_PHRASE,
   sitSurfaces: SIT_SURFACES,
-  perchSurfaces: PERCH_SURFACES,
   builtinPlaceNames: BUILTIN_PLACE_NAMES,
   timerMinutes: { min: SPEECH_COMMANDS.timerMinutesMin, max: SPEECH_COMMANDS.timerMinutesMax },
-  chatPhrases: CHAT_PHRASES,
-  taskPhrases: TASK_PHRASES,
+  greetingPhrases: GREETING_PHRASES,
   hermesPromptPhrases: HERMES_PROMPT_PHRASES,
 };
 
 /**
  * The command types the phrase table defines, one id per kind of command. Property 50 checks that
- * the Commands_Tile has a row for each.
+
+ * the Commands_Tile has a row for each. "ask hermes" is not one of them: the Commands list keeps the
+ * Lights and Capri commands only, and the Ask Hermes tile is the entry for Hermes (task 34.6).
  */
 export type CommandType =
   | `device:${DeviceVerb}`
   | 'confirm_pointed'
   | `avatar:${keyof typeof AVATAR_HEADS}`
   | 'avatar:look_at_me'
-  | 'chat'
-  | `task:${Exclude<TaskKind, 'custom'>}`
-  | `hermes_prompt:${HermesPromptMode}`;
+  | 'greeting';
 
 export function commandTypesOf(table: PhraseTable): CommandType[] {
   return [
@@ -261,8 +262,6 @@ export function commandTypesOf(table: PhraseTable): CommandType[] {
     ...(table.confirmPhrases.length > 0 ? (['confirm_pointed'] as const) : []),
     ...(Object.keys(table.avatarHeads) as (keyof typeof AVATAR_HEADS)[]).map((k) => `avatar:${k}` as const),
     'avatar:look_at_me',
-    ...(table.chatPhrases.length > 0 ? (['chat'] as const) : []),
-    ...table.taskPhrases.map((t) => `task:${t.kind}` as const),
-    ...table.hermesPromptPhrases.map((p) => `hermes_prompt:${p.mode}` as const),
+    ...(table.greetingPhrases.length > 0 ? (['greeting'] as const) : []),
   ];
 }

@@ -4,7 +4,7 @@
  * When Capri spawns and waves at the start of an XR session, the `GreetingGate` says when her one
  * greeting line is due (after the loading card has faded, with a hand tracked and the hand-lost
  * panel down, and once the Voice_Library index has settled). This wiring then asks the Persona for
- * the `greeting` line, which comes from the Voice_Library `greeting` category through the variant
+ * the `greeting` line, which comes from the Voice_Library `greeting` situation through the variant
  * picker (never the variant played last, Requirement 16.12) and is cut to two sentences
  * (Requirement 22.2), and hands it to the speech queue:
  *
@@ -31,7 +31,8 @@ import {
   type GreetingGateConfig,
   type GreetingInputs,
 } from '../domain/greeting-gate.js';
-import type { Persona, PersonaRequest } from '../domain/persona/persona.js';
+import type { Persona } from '../domain/persona/persona.js';
+import { GREETING_REQUEST } from '../domain/persona/situations.js';
 import type { Utterance } from '../domain/persona/utterance.js';
 
 export interface GreetingWiringDeps {
@@ -50,8 +51,6 @@ export interface GreetingWiringDeps {
   readonly logger?: Logger;
   readonly config?: GreetingGateConfig;
 }
-
-const GREETING_REQUEST: PersonaRequest = { kind: 'greeting' };
 
 export class GreetingWiring {
   readonly gate: GreetingGate;
@@ -113,13 +112,13 @@ export class GreetingWiring {
 
 /** The line as delivered: no library id for tier 3, and a wave or no gesture. */
 function shapeLine(line: Utterance, tier: 'library' | 'bubble', wave: boolean): Utterance {
-  const { libraryId: _id, libraryCategory: _category, gesture: _gesture, ...rest } = line;
+  const { libraryId: _id, librarySituation: _situation, gesture: _gesture, ...rest } = line;
   const gesture: GestureId = wave ? 'wave' : 'none';
   if (tier === 'bubble') return { ...rest, gesture };
   return {
     ...rest,
     ...(line.libraryId === undefined ? {} : { libraryId: line.libraryId }),
-    ...(line.libraryCategory === undefined ? {} : { libraryCategory: line.libraryCategory }),
+    ...(line.librarySituation === undefined ? {} : { librarySituation: line.librarySituation }),
     gesture,
   };
 }

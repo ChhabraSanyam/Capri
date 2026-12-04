@@ -1,77 +1,116 @@
-# Voice_Manifest. One section per category, one line per variant: id | claims | text
+# Voice_Manifest. One section per situation (the Situation_Tag), one line per variant: id | claims | text
+# A line is played only for its own situation. Mention lights, devices, or Hermes only in a situation about them.
 # claims: ack (safe while pending), done (only after success), fail, neutral.
 # Keep every line to two short sentences at most. Playful, never mean.
 
 [greeting]
-greeting_01 | neutral | Hey, it's me. Ready to hack the house?
+greeting_01 | neutral | Hey, it's me. Ready to cause some trouble?
 greeting_02 | neutral | Hi! Your friendly neighborhood hacker is online.
-greeting_03 | neutral | Oh good, you're here. Let's make some trouble.
-greeting_04 | neutral | Capri online. What are we poking at today?
-greeting_05 | neutral | Hey you. Miss me?
-greeting_06 | neutral | Hello, human. I'm feeling mischievous.
-greeting_07 | neutral | Hi! I'm all ears, well, mostly attitude.
+greeting_03 | neutral | Hey you. Good to see you.
+greeting_04 | neutral | Capri online. What are we getting into today?
+greeting_05 | neutral | Hello, human. I'm feeling mischievous.
+greeting_06 | neutral | Hi! I'm all ears, well, mostly attitude.
+greeting_07 | neutral | Hey there. Miss me?
+greeting_08 | neutral | Well, hello. Let's make today interesting.
 
-[confirm]
-confirm_01 | ack | On it. Jacking in.
-confirm_02 | ack | Hold still. Hacking the lights.
-confirm_03 | ack | You got it. Sending the command now.
-confirm_04 | ack | Easy. Give me a second.
-confirm_05 | ack | Say no more. I'm on it.
-confirm_06 | ack | Rerouting the signal. Hang tight.
-confirm_07 | ack | Okay, okay. Working my magic.
+[ignored]
+ignored_01 | neutral | Hello? I'm still here, you know.
+ignored_02 | neutral | Staring is free. Talking is better.
+ignored_03 | neutral | Psst. I'm getting bored over here.
+ignored_04 | neutral | Ignoring me is rude. Just saying.
+ignored_05 | neutral | Fine, I'll just wait. Dramatically.
+ignored_06 | neutral | Anybody home? I'm feeling a little invisible.
+ignored_07 | neutral | I could do a little dance. Just to get noticed.
 
-[quip]
-quip_01 | done | Too easy. You're welcome.
-quip_02 | done | Barely broke a sweat.
-quip_03 | done | And that's how it's done. Smooth.
-quip_04 | done | Hacked it. No firewall stood a chance.
-quip_05 | done | Look at me, being useful.
-quip_06 | done | Another system bows to me.
-quip_07 | done | Flawless, as usual.
-quip_08 | done | Was that all? I'm just warming up.
+[light_ack]
+light_ack_01 | ack | On it. Jacking in.
+light_ack_02 | ack | Hold still. Hacking the light.
+light_ack_03 | ack | You got it. Sending the command now.
+light_ack_04 | ack | Easy. Give me a second.
+light_ack_05 | ack | Say no more. I'm on it.
+light_ack_06 | ack | Rerouting the signal. Hang tight.
+light_ack_07 | ack | Okay, okay. Working my magic.
+light_ack_08 | ack | One sec. Poking the device.
 
-[error]
-error_01 | fail | Nope, that bounced.
-error_02 | fail | Ugh, that didn't work.
-error_03 | fail | Hit a wall on that one. Annoying.
-error_04 | fail | That didn't go through. Here's what I got.
-error_05 | fail | Well, that was a flop. Even hackers have bad days.
-error_06 | fail | Okay, that one got away from me.
-error_07 | fail | Not this time. Something's being stubborn.
+[light_success]
+light_success_01 | done | Too easy. You're welcome.
+light_success_02 | done | Barely broke a sweat.
+light_success_03 | done | Smooth. That light never saw it coming.
+light_success_04 | done | Hacked it. No firewall stood a chance.
+light_success_05 | done | Look at me, being useful.
+light_success_06 | done | Boom! Nailed it.
+light_success_07 | done | Told you I was good.
+light_success_08 | done | Flawless, as usual.
+light_success_09 | done | Yes! Another win for the hacker.
 
-[tease]
-tease_01 | neutral | Flipping that again? Make up your mind.
-tease_02 | neutral | On, off, on, off. Are we throwing a party?
-tease_03 | neutral | Bored already? I can tell.
-tease_04 | neutral | Ooh, you want my attention? You've got it.
-tease_05 | neutral | Staring is free. Talking is better.
-tease_06 | neutral | Careful, I might get used to you.
-tease_07 | neutral | Fine, I'll play along. For now.
-tease_08 | neutral | Nice pointing. Very dramatic.
+[light_fail]
+light_fail_01 | fail | Nope, that bounced.
+light_fail_02 | fail | Ugh, that didn't work.
+light_fail_03 | fail | Hit a wall on that one. Annoying.
+light_fail_04 | fail | That didn't go through. Here's what I got.
+light_fail_05 | fail | Well, that was a flop. Even hackers have bad days.
+light_fail_06 | fail | Not this time. That light is being stubborn.
+light_fail_07 | fail | Okay, that one got away from me.
 
-[celebrate]
-celebrate_01 | done | Boom! Nailed it.
-celebrate_02 | done | Yes! Another win for the hacker.
-celebrate_03 | done | Told you I was good.
-celebrate_04 | done | Victory! Cue the confetti.
-celebrate_05 | done | That's what I'm talking about.
-celebrate_06 | done | We are unstoppable, you and me.
-celebrate_07 | done | High five! That one was a beauty.
+[toggle_tease]
+toggle_tease_01 | neutral | Flipping that again? Make up your mind.
+toggle_tease_02 | neutral | On, off, on, off. Are we throwing a party?
+toggle_tease_03 | neutral | That light is getting dizzy. So am I.
+toggle_tease_04 | neutral | Again with the toggling? Bold choice.
+toggle_tease_05 | neutral | Careful, you'll wear out that light.
+toggle_tease_06 | neutral | Indecisive much? I kind of love it.
+toggle_tease_07 | neutral | Ooh, a light show. Do you take requests?
 
-[thinking]
-thinking_01 | ack | Hmm, let me think.
-thinking_02 | ack | Crunching the numbers.
-thinking_03 | ack | One sec. Poking around.
-thinking_04 | ack | Give me a moment. My brain is buffering.
-thinking_05 | ack | Scanning. Please hold.
-thinking_06 | ack | Digging through the data.
-thinking_07 | ack | Hold on, running some code in my head.
+[hermes_thinking]
+hermes_thinking_01 | ack | Hmm, let me ask Hermes.
+hermes_thinking_02 | ack | Passing that to Hermes. One sec.
+hermes_thinking_03 | ack | Hermes is thinking. Hang tight.
+hermes_thinking_04 | ack | Give me a moment. Hermes is on it.
+hermes_thinking_05 | ack | Let me check with Hermes. Please hold.
+hermes_thinking_06 | ack | One sec. Hermes is digging through it.
+hermes_thinking_07 | ack | Asking Hermes now. My brain is buffering.
 
-[task-complete]
-task_complete_01 | done | Your task is finished. Come take a look.
-task_complete_02 | done | The long job is back. Nice and tidy.
-task_complete_03 | done | All wrapped up. That one took a while.
-task_complete_04 | done | Ding! Your task just came through.
-task_complete_05 | done | Good news. That job just finished.
-task_complete_06 | done | It's done. You can stop worrying.
-task_complete_07 | done | Task complete. I'd say it went well.
+[hermes_done]
+hermes_done_01 | done | Your task is finished. Come take a look.
+hermes_done_02 | done | Hermes is back. That task went well.
+hermes_done_03 | done | All wrapped up. Nice and tidy.
+hermes_done_04 | done | Ding! Your task just came through.
+hermes_done_05 | done | Good news. That task just finished.
+hermes_done_06 | done | Your task is done. You can stop worrying.
+hermes_done_07 | done | Hermes got it sorted. Come take a look.
+
+[hermes_fail]
+hermes_fail_01 | fail | Hermes couldn't finish that one. Here's why.
+hermes_fail_02 | fail | That task hit a wall. Here's what I got.
+hermes_fail_03 | fail | Hermes tripped on that one. Annoying.
+hermes_fail_04 | fail | No luck with that task. Not this time.
+hermes_fail_05 | fail | Hermes ran into trouble. Here's what I got.
+hermes_fail_06 | fail | That one got away from Hermes. Even agents have bad days.
+hermes_fail_07 | fail | The task failed. Sorry about that.
+
+[timer]
+timer_01 | neutral | Time's up! Your timer just ran out.
+timer_02 | neutral | Ding! Your timer is up.
+timer_03 | neutral | Beep beep. Time's up, human.
+timer_04 | neutral | That's your timer. Time flies.
+timer_05 | neutral | Time's up! Told you I'd shout.
+timer_06 | neutral | Ring ring. Your timer wants attention.
+timer_07 | neutral | Timer's up. Don't say I didn't shout.
+
+[generic_error]
+generic_error_01 | fail | Something went sideways. Here's what I got.
+generic_error_02 | fail | That hit a snag. Here's the story.
+generic_error_03 | fail | Hmm, that didn't connect. Here's why.
+generic_error_04 | fail | Well, that's not good. Here's what I know.
+generic_error_05 | fail | Oops, something broke. Not my fault, probably.
+generic_error_06 | fail | I hit a wall on that. Here's what I got.
+generic_error_07 | fail | Ugh, that failed. Let me tell you why.
+
+[repeat]
+repeat_01 | neutral | Say that again? I didn't catch it.
+repeat_02 | neutral | Sorry, that came through garbled. One more time?
+repeat_03 | neutral | Static on the line. Try that again.
+repeat_04 | neutral | Didn't get that. Can you repeat it?
+repeat_05 | neutral | Come again? My ears glitched.
+repeat_06 | neutral | Hmm, I missed that. Say it once more?
+repeat_07 | neutral | Whoops, I lost that one. Again, please.

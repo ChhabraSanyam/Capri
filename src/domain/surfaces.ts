@@ -160,8 +160,29 @@ export function surfaceArea(surface: Surface): number {
   return 4 * surface.halfExtents.x * surface.halfExtents.z;
 }
 
+/** A caller's extra test on a candidate, for example "the seat on it passes the room check". */
+export type SurfaceFilter = (surface: Surface) => boolean;
+
+/** True when every number the selection and the targets read from the Surface is finite. */
+function hasFiniteGeometry(s: Surface): boolean {
+  return (
+    Number.isFinite(s.center.x + s.center.y + s.center.z) &&
+    Number.isFinite(s.halfExtents.x + s.halfExtents.z) &&
+    Number.isFinite(surfaceTopY(s))
+  );
+}
+
 /**
- * Among the table-class surfaces `accept` allows, take the nearest to the head by horizontal
+ * A table-class Surface `pickTable` may return: it has an up-facing top and finite numbers. A
+ * vertical or down-facing plane that carries a table label (a table side, a duplicate) is never "the
+ * table", because no target can be built on it (task 34.4, Requirement 34.25).
+ */
+function isUsableTable(s: Surface): boolean {
+  return isTableClass(s.label) && isWalkableTop(s) && hasFiniteGeometry(s);
+}
+
+/**
+ * Among the usable table-class surfaces `accept` allows, take the nearest to the head by horizontal
  * distance to the footprint centre, then break a tie (within `tieM` of the nearest) by the largest
  * area. A surface with a non-finite distance is never chosen.
  */
@@ -169,10 +190,11 @@ function nearestLargest(
   surfaces: readonly Surface[],
   head: Vec3,
   accept: (surface: Surface, distanceM: number) => boolean,
+  usable?: SurfaceFilter,
 ): Surface | undefined {
   let nearestD = Number.POSITIVE_INFINITY;
   for (const s of surfaces) {
-    if (!isTableClass(s.label)) continue;
+    if (!isUsableTable(s) || (usable !== undefined && !usable(s))) continue;
     const d = horizontalDistance(s.center, head);
     if (Number.isFinite(d) && accept(s, d) && d < nearestD) nearestD = d;
   }
@@ -181,7 +203,7 @@ function nearestLargest(
   let bestArea = -1;
   let bestD = Number.POSITIVE_INFINITY;
   for (const s of surfaces) {
-    if (!isTableClass(s.label)) continue;
+    if (!isUsableTable(s) || (usable !== undefined && !usable(s))) continue;
     const d = horizontalDistance(s.center, head);
     if (!Number.isFinite(d) || !accept(s, d) || d > nearestD + TABLE_SELECTION.tieM) continue;
     const area = surfaceArea(s);
@@ -195,38 +217,52 @@ function nearestLargest(
 }
 
 /**
- * Choose the table for `sit_on` and `perch` (Requirement 11.10). Quest reports several table-class
+ * Choose the table for `sit_on` (Requirements 11.10, 34.25). Quest reports several table-class
  * planes, so the rule is, in order:
+ * 0. consider only usable table-class surfaces: an up-facing top (the walkable-top test) and finite
+ *    numbers, and, when the caller passes `usable`, those it accepts (the sit target passes the room
+ *    check). A surface that fails can never shadow one that passes, however near or large it is;
  * 1. keep table-class surfaces within seated range: horizontal distance to the head at most 1.5 m
  *    and a top between `head.y - 0.9` and `head.y - 0.1`;
  * 2. take the nearest to the head (horizontal distance to the footprint centre);
  * 3. break a tie (within 0.10 m of the nearest) by the largest area.
  * When nothing is in range, the same nearest-then-largest rule runs over every table-class surface
  * at any distance (the visibility policy then clamps the destination). Returns `undefined` only
- * when there is no table-class surface.
+ * when there is no usable table-class surface.
  */
-export function pickTable(surfaces: readonly Surface[], head: Vec3): Surface | undefined {
+export function pickTable(surfaces: readonly Surface[], head: Vec3, usable?: SurfaceFilter): Surface | undefined {
   const minTop = head.y - TABLE_SELECTION.topBelowHeadMaxM;
   const maxTop = head.y - TABLE_SELECTION.topBelowHeadMinM;
-  const inRange = nearestLargest(surfaces, head, (s, d) => {
-    const top = surfaceTopY(s);
-    return d <= TABLE_SELECTION.maxHorizontalM && top >= minTop && top <= maxTop;
-  });
-  return inRange ?? nearestLargest(surfaces, head, () => true);
+  const inRange = nearestLargest(
+    surfaces,
+    head,
+    (s, d) => {
+      const top = surfaceTopY(s);
+      return d <= TABLE_SELECTION.maxHorizontalM && top >= minTop && top <= maxTop;
+    },
+    usable,
+  );
+  return inRange ?? nearestLargest(surfaces, head, () => true, usable);
 }
 
 /**
  * Resolve a requested label to a Surface. `table` and `desk` both mean table-class and use
  * `pickTable` (Requirement 11.9). `floor` is the lowest floor Surface. Any other label is the
  * nearest Surface with that label by horizontal distance to the head. Returns `undefined` when no
- * Surface matches, which is the "surface not found" case (Requirement 11.7).
+ * Surface matches, which is the "surface not found" case (Requirement 11.7). `usable` drops
+ * candidates the caller cannot build a target on, before the choice, so they never hide a good one.
  */
-export function pickSurface(surfaces: readonly Surface[], label: SurfaceLabel, head: Vec3): Surface | undefined {
-  if (isTableClass(label)) return pickTable(surfaces, head);
+export function pickSurface(
+  surfaces: readonly Surface[],
+  label: SurfaceLabel,
+  head: Vec3,
+  usable?: SurfaceFilter,
+): Surface | undefined {
+  if (isTableClass(label)) return pickTable(surfaces, head, usable);
   let best: Surface | undefined;
   let bestKey = Number.POSITIVE_INFINITY;
   for (const s of surfaces) {
-    if (s.label !== label) continue;
+    if (s.label !== label || (usable !== undefined && !usable(s))) continue;
     // The floor is the lowest one. Every other label is the nearest to the head.
     const key = label === 'floor' ? surfaceTopY(s) : horizontalDistance(s.center, head);
     if (Number.isFinite(key) && key < bestKey) {

@@ -8,16 +8,14 @@ Research date: 2026-11-17.
 
 ## How a user reaches Hermes in Capri (task 33.9)
 
-Hermes is reached only in Live Mode, with **Hermes URL** and **Hermes key** saved on the 2D page. The Setup_Page says: "Hermes is an AI agent that answers the questions and runs the longer tasks you give Capri from Ask Hermes and Give Hermes a task in her menu." In AR:
+Hermes is reached only when **Hermes URL** and **Hermes key** are saved on the 2D page, and only through one entry, **Ask Hermes** (task 34.6). The Setup_Page says: "Hermes is an AI agent that answers the questions and runs the tasks you give Capri through Ask Hermes in her menu." In AR:
 
 | Route | What it sends | Where the answer shows |
 |---|---|---|
-| Wrist menu, **Ask Hermes**, or saying "ask hermes" | Opens the Quest system keyboard ("Ask Hermes anything"). The typed text goes to `POST /v1/chat/completions` with the Spatial_Context (section D). | Capri's thinking line, then the reply in her Speech_Bubble |
-| Wrist menu, **Give Hermes a task** | Opens the system keyboard ("Give Hermes a task"). The text starts a run, `POST /v1/runs` (section E). A typed task phrase keeps its kind; other text is a free-form task. | Task_Panel with the current step, Cancel, and Approve and Deny |
-| A spoken task phrase ("run my evening routine", "watch the door", "research it and tell me when done") | Starts a run, as above. | Task_Panel |
-| A spoken chat phrase ("hello", "what can you do", ...), or typed text on **Commands**, **Type** that matches no command | Chat, as above. | Speech_Bubble |
+| Wrist menu **Ask Hermes** tile, or saying "ask hermes" | Opens the Quest system keyboard ("Ask Hermes anything"). The typed text starts one run, `POST /v1/runs`, in the page's one session (section I). | Three pulsing dots above Capri while she waits, then her speech bubble with the answer. The Task_Panel opens only if the run reports steps or an approval, with Cancel, Approve, and Deny |
+| Anything else | Nothing. Greetings ("hello", "hi", "hey capri") get a greeting line and a wave from Capri herself. Other speech outside the grammar gets "say that again". There is no Give Hermes a task tile, no Type button, and no spoken task or chat phrase that reaches Hermes. | Capri's own line |
 
-The wrist menu opens when the left palm faces you and you poke the dot on that wrist with the right index finger. Without a connected Hermes, both Hermes tiles read "Set up Hermes on the 2D page", the keyboard does not open, and every route above gets one in-character line instead, for example "Hermes isn't connected. You can add it on the setup page." Nothing is sent. Mock Mode has no agent at all (task 33.4): the scripted MockAgent and its evening routine were removed. If the system keyboard is unavailable in the session, the two Hermes tiles are hidden and the spoken task and chat phrases still work.
+The wrist menu opens when the left palm faces you and you poke the dot on that wrist with the right index finger. While a request is pending, the Ask Hermes tile reads "Cancel", and a poke stops the run (`POST /v1/runs/{id}/stop`). Without a connected Hermes, the tile reads "Set up Hermes on the 2D page", the keyboard does not open, and a poke (or the spoken "ask hermes") gets one in-character line, for example "Hermes isn't connected. You can add it on the setup page." Nothing is sent. Mock Mode has no agent at all (task 33.4). If the system keyboard is unavailable in the session, the tile is hidden and the menu says "Text entry is not available here".
 
 ## 1. Which "Hermes"
 
@@ -191,9 +189,9 @@ Upstream source used for [source] items: tag `v0.21.4+canary.20260929T070217Z`, 
 | `audio_api`, `realtime_voice` | false, false |
 | `cors` | false at the time the user ran it. CORS has since been enabled (section F). |
 
-Endpoints advertised: `GET /health`, `GET /health/detailed`, `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/runs`, `GET /v1/runs/{run_id}`, `GET /v1/runs/{run_id}/events`, `POST /v1/runs/{run_id}/approval`, `POST /v1/runs/{run_id}/steer`, `POST /v1/runs/{run_id}/stop`, plus session and skills endpoints. Capri uses only the five listed in sections D and E, plus `GET /health`.
+Endpoints advertised: `GET /health`, `GET /health/detailed`, `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/runs`, `GET /v1/runs/{run_id}`, `GET /v1/runs/{run_id}/events`, `POST /v1/runs/{run_id}/approval`, `POST /v1/runs/{run_id}/steer`, `POST /v1/runs/{run_id}/stop`, plus session and skills endpoints. Since task 34.5 Capri uses `GET /health`, `GET /v1/capabilities`, and the run endpoints listed in section I. It no longer calls `POST /v1/chat/completions`.
 
-### D. Tier 2 chat: `POST /v1/chat/completions`
+### D. Tier 2 chat: `POST /v1/chat/completions` (no longer used by Capri since task 34.5, see section I)
 
 **[user]** Request the user ran:
 
@@ -213,7 +211,7 @@ Endpoints advertised: `GET /health`, `GET /health/detailed`, `GET /v1/models`, `
 - The server has no native structured output (section 6), so Requirement 20.2 is met through the prompt only. Capri parses `message.content` as JSON (tolerating a surrounding code fence), runs it through `validateContract`, and falls back to Tier 1 with the Hermes-unavailable line if parsing or validation fails (Requirements 20.8, 20.9).
 - **Unconfirmed:** how reliably the user's model returns bare JSON while its Yoda system prompt is active. A `system` message is layered on top of Hermes' own prompt and does not replace it (section 5).
 
-Capri sends no `X-Hermes-Session-Id` or `X-Hermes-Session-Key`. Each request carries its own persona and context, so calls stay stateless. `stream` is not used for chat.
+Capri sent no `X-Hermes-Session-Id` or `X-Hermes-Session-Key` on chat. **Superseded by task 34.5 (section I):** chat completions are not called at all, and every request is a run in one session.
 
 ### E. Long-running tasks: runs plus live step events
 
@@ -251,7 +249,7 @@ All shapes in this section are **[source]**. The user ran no runs call.
 | `subagent.start`, `subagent.complete` | optional `preview`, and any of `goal`, `status`, `summary`, `subagent_id`, ... (L80 to L85, L337 to L347) | Optional step label from `goal`. |
 | `approval.request` | `command` (redacted), `description`, `pattern_key`, `pattern_keys`, `allow_session`, `allow_permanent`, optional `smart_denied`, `request_id`, `choices` (array, a subset of `once`, `session`, `always`, `deny`) ([canary `api_server.py` L106 to L126](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/gateway/platforms/api_server.py#L106-L126), [`tools/approval.py` L862 to L869](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/tools/approval.py#L862-L869), `request_id` set in [`tools/approval_gateway_wait.py` L32](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/tools/approval_gateway_wait.py#L32)) | Show `description` in the Task_Panel with Approve and Deny buttons. The run status becomes `waiting_for_approval` (L850 to L861). |
 | `approval.responded` | `choice`, optional `request_id`, `resolved` (L1156 to L1162, L1213) | Hide the approval buttons. |
-| `run.completed` | `completed: true`, `partial: false`, `interrupted: false`, `output` (final text), `usage`, `runtime` (L181 to L200, L986) | Task done. Play notify and a `task-complete` line. `output` may be shown as a short bubble. |
+| `run.completed` | `completed: true`, `partial: false`, `interrupted: false`, `output` (final text), `usage`, `runtime` (L181 to L200, L986) | Task done. Play notify and a `hermes_done` line. `output` may be shown as a short bubble. |
 | `run.failed` | `completed: false`, `partial`, `interrupted: false`, optional `turn_exit_reason`, `error` (redacted text) | Task failed. Notify plus a line with a short, sanitised reason (Requirement 19.10). |
 | `run.cancelled` | `completed: false`, `partial`, `interrupted: true`, or no extra fields when stopped before start or when the task is cancelled (L937 to L947, L958, L974, L988) | Task cancelled. |
 | `run.interrupted` | `error: "Gateway shutdown interrupted the run."` | Treated as failed. |
@@ -321,3 +319,36 @@ Cloudflare passes the server's CORS headers through unchanged. No `Access-Contro
 4. Whether the user's approval policy raises approval requests for API runs.
 5. Live SSE delivery through the Cloudflare Tunnel.
 6. Chat latency in seconds. The user's example showed only that the prompt is large (14714 prompt tokens).
+
+### I. Round 2: one run path, one session, no reply timeout (task 34.5)
+
+Recorded in task 34.5 from upstream source read for this task: `main` at `30d8f534` (cloned to `/tmp/hermes`) and the user's build, tag `v0.21.4+canary.20260929T070217Z`, commit `666f313` (fetched to `/tmp/hermes-0214`). Both agree on everything below, except line numbers. Labels as in the section header: [source] is read from upstream source and not yet observed on the user's instance.
+
+**What Capri calls now.** Every Ask Hermes text, quick question or long task, is one `POST /v1/runs` and one `GET /v1/runs/{id}/events` stream. Nothing calls `POST /v1/chat/completions`. Hermes decides whether to answer in a sentence, use tools, or ask for an approval.
+
+| Call | Headers | Body or query |
+|---|---|---|
+| `GET /health` (no key), then `GET /v1/capabilities` | `Authorization` on the second only | none. Connection test. |
+| `POST /v1/runs` | `Authorization`, `Content-Type`, `Idempotency-Key` | `{"input": "User said: \"<text>\"\nRoom note: <note>", "instructions": "<Capri persona override and contract rules>", "session_id": "<uuid>"}` |
+| `GET /v1/runs/{id}/events` | `Authorization` | after a drop: `?last_seq=<n>`. No `Last-Event-ID`. |
+| `GET /v1/runs/{id}` | `Authorization` | polling fallback, only after 3 failed stream reopenings in a row, once per retry |
+| `POST /v1/runs/{id}/approval` | `Authorization`, `Content-Type` | `{"choice": "once" or "deny", "request_id": "..."}` |
+| `POST /v1/runs/{id}/stop` | `Authorization` | none. The user's Cancel. |
+
+**A plain question [source].** The run has no tool events. The stream carries `message.delta` frames (ignored) and ends with one `run.completed` whose `output` is the agent's `final_response` ([`api_server_runs.py` L1194 on `main`, L986 on the canary](https://github.com/NousResearch/hermes-agent/blob/30d8f534/gateway/platforms/api_server_runs.py#L1194)). `output` is the answer text only. Chain of thought arrives as `reasoning.available` (events) and `reasoning_content` (chat), and Capri reads neither. Capri takes `output`, removes any `<think>` style block, and shows at most 280 characters cut at a word boundary. If `output` is valid Response_Contract JSON, it drives emotion, animation, and the gated action as before. The Task_Panel opens on the first `tool.*`, `subagent.*`, `message.interim`, or `approval.request` event, and for a plain answer it never opens.
+
+**Sessions on the runs endpoint [source].** `POST /v1/runs` reads the session from the body field `session_id`. It does not read the `X-Hermes-Session-Id` header: that header appears in `api_server_runs.py` nowhere, and only the chat-completions and responses routes read it ([`api_server_openai_routes.py` L901 to L903 on `main`](https://github.com/NousResearch/hermes-agent/blob/30d8f534/gateway/platforms/api_server_openai_routes.py#L901-L903)). So Capri sends `session_id` in the body, and no `X-Hermes-Session-Id` or `X-Hermes-Session-Key` header.
+
+- `session_id = body.get("session_id") or stored_session_id` ([`api_server_runs.py` L832 on `main`](https://github.com/NousResearch/hermes-agent/blob/30d8f534/gateway/platforms/api_server_runs.py#L832), [L668 on the canary](https://github.com/NousResearch/hermes-agent/blob/666f313/gateway/platforms/api_server_runs.py#L668)). The body field wins over every other source.
+- For a client-supplied id, the server loads that session's stored history: `conversation_history = await self._conversation_history_for_session(selected_session_id)` ([`main` L877 to L878](https://github.com/NousResearch/hermes-agent/blob/30d8f534/gateway/platforms/api_server_runs.py#L877-L878), [canary L713 to L714](https://github.com/NousResearch/hermes-agent/blob/666f313/gateway/platforms/api_server_runs.py#L713-L714)). The reader returns the stored messages of that session and an empty list for an id it has never seen ([`main` `api_server.py` L2496 to L2504](https://github.com/NousResearch/hermes-agent/blob/30d8f534/gateway/platforms/api_server.py#L2496-L2504), [canary L3055 to L3063](https://github.com/NousResearch/hermes-agent/blob/666f313/gateway/platforms/api_server.py#L3055-L3063)).
+- The agent is built with that `session_id` and the session database, so the turn is stored under the same id ([canary `api_server.py` L2420 and L2429](https://github.com/NousResearch/hermes-agent/blob/666f313/gateway/platforms/api_server.py#L2420)). The next run with the same id therefore starts with this history. Only a run with no `session_id` gets `session_id = run_id`, one new session per request, which is exactly what Capri did before task 34.5.
+- `instructions` become the agent's `ephemeral_system_prompt` for that run only ([canary `api_server_runs.py` L735](https://github.com/NousResearch/hermes-agent/blob/666f313/gateway/platforms/api_server_runs.py#L735)), so they are not part of the stored history and Capri sends them with every run.
+- Consequence: Capri sends only the new user message each time (no `conversation_history`, no `previous_response_id`, since a caller-supplied history would override the stored one, `main` L876).
+
+**Capri's session id.** One `crypto.randomUUID()` per page load, and a new one at the start of each AR session. It lives in a private field of the adapter: never in storage, a URL, a header, or a log line. A new page load, or the next AR launch, therefore starts a new Hermes session, and the conversation context resets there and nowhere else. Still **unconfirmed** on the user's instance: that the server accepts a client-chosen UUID it has never seen as a new session id (the source says it does, with empty history). The first message of a session on the headset confirms it, and a second message that refers to the first confirms the history.
+
+**Timeouts.** Capri applies only a 15 s connect timeout (`HERMES_CONNECTION.connectTimeoutMs`) to opening a request, including the event stream's response head. After the head arrives, nothing times out the read: no idle timeout and no total timeout, so a run may think for minutes. The user's Cancel (`POST /v1/runs/{id}/stop`) is the only early end. A dropped stream is reopened with `?last_seq=` with a doubling delay (1 s up to 15 s) for as long as the run lives; after 3 failed reopenings in a row each retry also reads `GET /v1/runs/{id}`, which ends the run if it finished or if Hermes no longer knows it (404).
+
+**Connection state.** A slow or long reply, a dropped stream, or a failed run never changes the Hermes connection state. Only a health check or connection test does: success gives connected, an authentication, network, or CORS failure gives failed. A run that cannot start for a connection-like reason starts such a test. The app tests at the start of each AR session, before a send while failed, and every 30 s while failed and the page is visible. The 2D page does the same for a failed Hermes test.
+
+**Context sent with a request.** A short text note, at most 1024 characters: `Pointing at: desk lamp. Lights: desk lamp on, floor lamp off.` No coordinates, Surfaces, Avatar state, ids, or credentials.

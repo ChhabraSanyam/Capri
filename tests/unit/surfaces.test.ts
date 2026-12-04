@@ -124,6 +124,33 @@ describe('pickTable', () => {
     expect(pickTable([small, clearlyFarther], head)?.id).toBe('small');
   });
 
+  it('never returns a table-labelled surface without a walkable top, however near or large (task 34.4)', () => {
+    // A vertical plane or a down-facing duplicate that the headset labelled "table": nearer and larger
+    // than the real table, so before the fix it won every time, and every sit then failed.
+    const side = surface('table', {
+      id: 'side',
+      center: vec3(0, 0.7, -0.5),
+      topY: 0.9,
+      normal: vec3(1, 0, 0),
+      halfExtents: { x: 0, z: 2 },
+    });
+    const under = surface('desk', { id: 'under', center: vec3(0, 0.7, -0.4), topY: 0.7, normal: vec3(0, -1, 0) });
+    const real = table('real', 0, -1.4, 0.7);
+    expect(pickTable([side, under, real], head)?.id).toBe('real');
+    expect(pickTable([real, under, side], head)?.id).toBe('real');
+    expect(pickTable([side, under], head)).toBeUndefined();
+    expect(pickSurface([side, under], 'desk', head)).toBeUndefined();
+  });
+
+  it('skips a surface with non-finite numbers and applies the caller filter before choosing', () => {
+    const broken = surface('table', { id: 'broken', center: vec3(Number.NaN, 0.7, -1) });
+    const near = table('near', 0, -1, 0.7);
+    const far = table('far', 0, -1.4, 0.7);
+    expect(pickTable([broken, near], head)?.id).toBe('near');
+    expect(pickTable([near, far], head, (s) => s.id !== 'near')?.id).toBe('far');
+    expect(pickSurface([near, far], 'table', head, () => false)).toBeUndefined();
+  });
+
   it('treats desk like table', () => {
     expect(pickTable([table('d', 0, -1, 0.7, 0.5, 'desk')], head)?.id).toBe('d');
   });

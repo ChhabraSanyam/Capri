@@ -25,12 +25,12 @@ function creds(partial: Partial<Credentials>): Credentials {
 }
 
 describe('testConnections', () => {
-  it('sends nothing in Mock Mode', async () => {
+  it('sends nothing in Mock Mode (no complete credential set)', async () => {
     const calls: Call[] = [];
-    const credentials = creds({ ha_url: 'https://ha.example', ha_token: HA_TOKEN });
+    const credentials = creds({});
     const outcome = await testConnections({
       credentials,
-      mode: resolveMode(credentials, false),
+      mode: resolveMode(credentials),
       fetch: unreachableFetch(calls),
       pageOrigin: ORIGIN,
     });
@@ -49,7 +49,7 @@ describe('testConnections', () => {
     });
     const outcome = await testConnections({
       credentials,
-      mode: resolveMode(credentials, true),
+      mode: resolveMode(credentials),
       fetch: unreachableFetch(calls),
       pageOrigin: ORIGIN,
     });
@@ -73,7 +73,7 @@ describe('testConnections', () => {
     const credentials = creds({ ha_url: 'https://ha.example', ha_token: HA_TOKEN, hermes_url: 'https://hermes.example' });
     const outcome = await testConnections({
       credentials,
-      mode: resolveMode(credentials, true),
+      mode: resolveMode(credentials),
       fetch: () => Promise.resolve(new Response(JSON.stringify({ message: 'API running.' }), { status: 200 })),
       pageOrigin: ORIGIN,
     });

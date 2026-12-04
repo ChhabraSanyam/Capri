@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { Group } from '@iwsdk/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { loadAvatar } from '../../src/avatar/avatar-loader.js';
 import { LoadingStatus } from '../../src/app/loading-status.js';
 import { describeLoading, isLoadingPanelVisible, type AvatarLoadSnapshot } from '../../src/domain/loading-view.js';
-import { mountCapriLoad } from '../../src/ui/setup-page/capri-load-view.js';
+import { findLoadScreenElements, mountLoadScreen } from '../../src/ui/setup-page/load-screen.js';
+import html from '../../index.html?raw';
 
 const MB = 1024 * 1024;
 const loadingAvatar = (loadedBytes = 0, totalBytes?: number): AvatarLoadSnapshot => ({
@@ -121,20 +122,148 @@ describe('loadAvatar progress', () => {
   });
 });
 
-describe('mountCapriLoad (entry page)', () => {
-  it('replaces the static text and follows the status', () => {
-    const mount = document.createElement('section');
-    mount.innerHTML = '<p>Loading the app.</p>';
+const body = /<body>([\s\S]*)<\/body>/.exec(html)?.[1] ?? '';
+
+describe('Loading_Screen in index.html (task 34.3)', () => {
+  it('is part of the first HTML, before the page content and the script, with a bar and copy', () => {
+    expect(html.indexOf('id="load-screen"')).toBeGreaterThan(-1);
+    expect(html.indexOf('id="load-screen"')).toBeLessThan(html.indexOf('id="entry"'));
+    expect(html.indexOf('id="load-screen"')).toBeLessThan(html.indexOf('<script type="module"'));
+    expect(body).toContain('role="progressbar"');
+    expect(body).toContain('Capri is jacking in...');
+  });
+
+  it('adds no inline script, no external request, and no web font (CSP and Mock Mode)', () => {
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/u);
+    expect(html).not.toMatch(/(?:src|href)="https?:/u);
+    expect(html).not.toMatch(/@font-face|@import|fonts\.googleapis/u);
+  });
+});
+
+describe('mountLoadScreen (task 34.3)', () => {
+  const ready = (status: LoadingStatus): void => {
+    status.ready();
+    status.voiceLinesLoaded(12);
+  };
+  const make = (overrides: Partial<Parameters<typeof mountLoadScreen>[0]> = {}) => {
+    document.body.innerHTML = body;
     const status = new LoadingStatus();
-    mountCapriLoad(mount, status);
-    expect(mount.textContent).toContain('Capri is jacking in...');
-    expect(mount.textContent).not.toContain('Loading the app.');
-    expect(mount.querySelector('progress')?.hidden).toBe(false);
+    const content = document.getElementById('entry')!;
+    let clock = 0;
+    const reloads: number[] = [];
+    const screen = mountLoadScreen({
+      elements: findLoadScreenElements(),
+      status,
+      content,
+      now: () => clock,
+      shownAtMs: 0,
+      reload: () => reloads.push(1),
+      ...overrides,
+    });
+    const el = findLoadScreenElements();
+    return { status, screen, el, content, reloads, setClock: (ms: number) => (clock = ms) };
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the combined progress of app, avatar, and voice library and keeps the page inert', () => {
+    const { status, el, content } = make();
+    expect(el.root.dataset.state).toBe('loading');
+    expect(content.inert).toBe(true);
+    // The app is running, so its share is done. The avatar is half downloaded.
     status.progress(5 * MB, 10 * MB);
-    expect(mount.querySelector('progress')?.value).toBeCloseTo(0.5);
+    const half = Number(el.bar.getAttribute('aria-valuenow'));
+    expect(half).toBeGreaterThan(30);
+    expect(half).toBeLessThan(80);
+    expect(el.fill.style.width).toBe(`${half}%`);
+    expect(el.percent.textContent).toBe(`${half}%`);
+    status.progress(8 * MB, 10 * MB);
+    expect(Number(el.bar.getAttribute('aria-valuenow'))).toBeGreaterThan(half);
+    expect(el.root.hidden).toBe(false);
+  });
+
+  it('resolves ready at Minimum_Ready, holds a fast load to the minimum, then fades out within 0.5 s', async () => {
+    const { status, screen, el, content, setClock } = make({ minimumShowMs: 600, fadeMs: 400 });
+    let resolved = false;
+    void screen.ready.then(() => (resolved = true));
+    setClock(100);
+    ready(status);
+    await Promise.resolve();
+    // Enter AR may enable at once, but the screen stays for the rest of the 600 ms.
+    expect(resolved).toBe(true);
+    expect(el.root.dataset.state).toBe('loading');
+    expect(el.title.textContent).toBe('Capri is ready');
+    expect(el.percent.textContent).toBe('100%');
+    vi.advanceTimersByTime(499);
+    expect(el.root.dataset.state).toBe('loading');
+    vi.advanceTimersByTime(2);
+    expect(el.root.dataset.state).toBe('done');
+    expect(el.root.hidden).toBe(false);
+    vi.advanceTimersByTime(400);
+    expect(el.root.hidden).toBe(true);
+    expect(content.inert).toBe(false);
+  });
+
+  it('does not hold a slow load that is already past the minimum', () => {
+    const { status, el, setClock } = make({ minimumShowMs: 600 });
+    setClock(9000);
+    ready(status);
+    vi.advanceTimersByTime(0);
+    expect(el.root.dataset.state).toBe('done');
+  });
+
+  it('does not wait for the voice model: only the three parts decide', async () => {
+    const { status, screen } = make();
+    let resolved = false;
+    void screen.ready.then(() => (resolved = true));
+    status.ready();
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    status.voiceLinesLoaded(3);
+    await Promise.resolve();
+    expect(resolved).toBe(true);
+  });
+
+  it('shows the failure reason with Retry and Continue anyway, and Continue lets Enter AR through', async () => {
+    const { status, screen, el, content, reloads } = make();
     status.failed("Couldn't download my model file");
-    expect(mount.dataset.state).toBe('failed');
-    expect(mount.textContent).toContain('Reload the page to try again.');
-    expect(mount.querySelector('progress')?.hidden).toBe(true);
+    expect(el.root.dataset.state).toBe('failed');
+    expect(el.title.textContent).toBe('Capri glitched on the way in');
+    expect(el.line.textContent).toContain("Couldn't download my model file");
+    expect(el.actions.hidden).toBe(false);
+    expect(el.continueButton.hidden).toBe(false);
+    let resolved = false;
+    void screen.ready.then(() => (resolved = true));
+    el.retry.click();
+    expect(reloads).toEqual([1]);
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    el.continueButton.click();
+    await Promise.resolve();
+    expect(resolved).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect(el.root.hidden).toBe(true);
+    expect(content.inert).toBe(false);
+  });
+
+  it('an empty voice library is a failure too', () => {
+    const { status, el } = make();
+    status.ready();
+    status.voiceLinesLoaded(0);
+    expect(el.root.dataset.state).toBe('failed');
+    expect(el.line.textContent).toContain('voice');
+  });
+
+  it('shows a failed start of the app itself, with Retry only, even after the screen faded', () => {
+    const { status, screen, el } = make();
+    ready(status);
+    vi.advanceTimersByTime(2000);
+    expect(el.root.hidden).toBe(true);
+    screen.fail('Capri failed to start: boom');
+    expect(el.root.hidden).toBe(false);
+    expect(el.line.textContent).toBe('Capri failed to start: boom');
+    expect(el.actions.hidden).toBe(false);
+    expect(el.continueButton.hidden).toBe(true);
   });
 });

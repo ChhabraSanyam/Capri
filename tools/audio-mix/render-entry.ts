@@ -58,7 +58,7 @@ async function render(scenario: Scenario): Promise<string> {
 
   if (scenario.voice !== undefined) {
     const voice = scenario.voice;
-    const index = { lines: [{ id: voice.id, category: 'quip', file: `${voice.id}.mp3`, gainDb: voice.gainDb, text: 'x' }] };
+    const index = { lines: [{ id: voice.id, situation: 'light_success', file: `${voice.id}.mp3`, gainDb: voice.gainDb, text: 'x' }] };
     const player = new VoicePlayer({
       bases: ['v/'],
       resolveUrl: (p) => p,

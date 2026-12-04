@@ -1,21 +1,22 @@
 /**
- * Mode resolution (Requirements 23.1, 23.2, 27.4). Pure and total: it never throws, never reads
- * storage, never touches the network, and never returns a credential value (only setting names).
+ * Mode resolution (Requirements 23.1, 23.2, 27.4, 34.22, 34.23). Pure and total: it never throws,
+ * never reads storage, never touches the network, and never returns a credential value (only setting
+ * names).
  *
- * Rules:
- * - `liveRequested` false (including no stored credentials at all): Mock Mode with the mock home and
- *   `agent: 'mock'`, which means no agent at all (Requirement 33.17: `selectAgentBackend` returns
- *   none, and the Hermes chip reads "Not configured"). Zero configuration works.
- * - `liveRequested` true and Home Assistant credentials incomplete: stays Mock, and `missing` names
- *   each absent Home Assistant setting (`ha_url`, `ha_token`).
- * - `liveRequested` true and Home Assistant complete: Live. The home backend is live.
- *   - Hermes complete: `agent` is `live`.
- *   - Hermes incomplete: `agent` is `absent`, so Tier 2 is unavailable. No stand-in agent is
- *     substituted, because it would misrepresent reality. `missing` names the absent Hermes
- *     settings only when the user filled in one of the two (a half-entered pair is an error worth
- *     reporting, an empty pair just means Hermes is not configured).
+ * Live Mode is derived from the saved credentials. There is no separate Live Mode switch:
+ * - No credentials at all: Mock Mode with the mock home and `agent: 'mock'`, which means no agent
+ *   at all (Requirement 33.17: `selectAgentBackend` returns none, and the Hermes chip reads "Not
+ *   configured"). Zero configuration works, and forgetting the credentials lands here again.
+ * - At least one complete set, Home Assistant (`ha_url` and `ha_token`) or Hermes (`hermes_url` and
+ *   `hermes_key`): Live Mode.
+ *   - Home Assistant complete: `home` is `live`. Otherwise the mock home stays.
+ *   - Hermes complete: `agent` is `live`. Otherwise `absent`, so Tier 2 is unavailable. No stand-in
+ *     agent is substituted, because it would misrepresent reality.
+ * - Only incomplete sets: stays Mock.
  *
- * A value that is empty or only whitespace counts as missing. `missing` is in a fixed order.
+ * `missing` names the absent settings of a half-entered pair (one value of the two), because that is
+ * an error worth reporting. A pair left empty just means that integration is not configured. A value
+ * that is empty or only whitespace counts as missing. `missing` is in a fixed order.
  */
 import { hasValue, type Credentials } from './credentials.js';
 import type { BackendSettingName } from '../../backends/types.js';
@@ -35,25 +36,25 @@ function absent(creds: Partial<Credentials>, keys: readonly BackendSettingName[]
   return keys.filter((key) => !hasValue(creds[key]));
 }
 
-export function resolveMode(creds: Partial<Credentials>, liveRequested: boolean): ModeState {
-  if (!liveRequested) {
-    return { mode: 'mock', home: 'mock', agent: 'mock', missing: [] };
-  }
+/** The absent settings of a pair when the user filled in exactly one of the two. */
+function halfEntered(missing: BackendSettingName[], keys: readonly BackendSettingName[]): BackendSettingName[] {
+  return missing.length > 0 && missing.length < keys.length ? missing : [];
+}
 
+export function resolveMode(creds: Partial<Credentials>): ModeState {
   const haMissing = absent(creds, HA_KEYS);
-  if (haMissing.length > 0) {
-    return { mode: 'mock', home: 'mock', agent: 'mock', missing: haMissing };
-  }
-
   const hermesMissing = absent(creds, HERMES_KEYS);
-  if (hermesMissing.length === 0) {
-    return { mode: 'live', home: 'live', agent: 'live', missing: [] };
+  const haComplete = haMissing.length === 0;
+  const hermesComplete = hermesMissing.length === 0;
+  const missing = [...halfEntered(haMissing, HA_KEYS), ...halfEntered(hermesMissing, HERMES_KEYS)];
+
+  if (!haComplete && !hermesComplete) {
+    return { mode: 'mock', home: 'mock', agent: 'mock', missing };
   }
-  const hermesPartial = hermesMissing.length < HERMES_KEYS.length;
   return {
     mode: 'live',
-    home: 'live',
-    agent: 'absent',
-    missing: hermesPartial ? hermesMissing : [],
+    home: haComplete ? 'live' : 'mock',
+    agent: hermesComplete ? 'live' : 'absent',
+    missing,
   };
 }

@@ -7,7 +7,7 @@ import { commandTypesOf, PHRASE_TABLE, type CommandType } from '../../src/domain
 import { processText } from '../../src/domain/speech-lang/process-text.js';
 
 // Feature: capri-spatial-companion, Property 50: Commands catalog matches the grammar
-// **Validates: Requirements 33.19, 33.49, 33.50, 33.51**
+// **Validates: Requirements 33.19, 33.49, 33.50, 33.51, 34.56**
 
 const RUNS = { numRuns: 100 };
 
@@ -20,12 +20,8 @@ function typeOfIntent(intent: Intent): CommandType | undefined {
       return `avatar:${intent.ability}`;
     case 'confirm_pointed':
       return 'confirm_pointed';
-    case 'chat':
-      return 'chat';
-    case 'task':
-      return intent.kind === 'custom' ? undefined : `task:${intent.kind}`;
-    case 'hermes_prompt':
-      return `hermes_prompt:${intent.mode}`;
+    case 'greeting':
+      return 'greeting';
     default:
       return undefined;
   }
@@ -72,12 +68,63 @@ describe('Property 50: Commands catalog matches the grammar', () => {
   });
 });
 
+describe('Property 50 for the Lights and Capri lists only (task 34.6, Requirement 34.56)', () => {
+  it('has no Hermes group, no Hermes row, and no sample command for Hermes', () => {
+    fc.assert(
+      fc.property(arbRegistry, (registry) => {
+        const catalog = buildCommandCatalog(PHRASE_TABLE, registry.all());
+        expect([...COMMAND_GROUPS]).toEqual(['lights', 'capri']);
+        expect(new Set(catalog.map((r) => r.group))).toEqual(new Set(['lights', 'capri']));
+        expect(catalog.some((r) => /hermes|joke|routine|research|watch the door/iu.test(`${r.say} ${r.label} ${r.detail ?? ''}`))).toBe(false);
+      }),
+      RUNS,
+    );
+  });
+  it('lists the greeting under Capri and runs it as a greeting', () => {
+    const catalog = buildCommandCatalog(PHRASE_TABLE, []);
+    const row = catalog.find((r) => r.type === 'greeting');
+    expect(row).toMatchObject({ group: 'capri', say: 'hello', runText: 'hello' });
+    for (const phrase of PHRASE_TABLE.greetingPhrases) {
+      if (phrase !== 'hello') expect(row?.detail).toContain(phrase);
+    }
+  });
+});
+describe('Property 50 for the trimmed command set (task 34.4, Requirements 34.28, 34.31, 34.32, 34.33)', () => {
+  it('lists one row for sitting on a table, none for perch or a place, and no two tappable rows with the same action', () => {
+    fc.assert(
+      fc.property(arbRegistry, (registry) => {
+        const records = registry.all();
+        const catalog = buildCommandCatalog(PHRASE_TABLE, records);
+        const says = catalog.map((r) => r.say.toLowerCase());
+        expect(says.filter((say) => /^sit on\b/u.test(say)).sort()).toEqual(['sit on the couch', 'sit on the table']);
+        expect(says.some((say) => /\bperch\b|\bdesk\b|look at <|\bplace\b/u.test(say))).toBe(false);
+        // The Capri group is exactly the command set, in order.
+        expect(catalog.filter((r) => r.group === 'capri').map((r) => r.say)).toEqual([
+          'hello',
+          'come here',
+          'go away',
+          'sit on the table',
+          'sit on the couch',
+          'look at me',
+          'point at that',
+          'remember this as <name>',
+          'set a timer for <n> minutes',
+        ]);
+        // No duplicate: tappable rows all resolve to different actions.
+        const ctx = { registry };
+        const actions = catalog
+          .filter((r) => r.runText !== undefined)
+          .map((r) => JSON.stringify(processText(r.runText!, ctx).action));
+        expect(new Set(actions).size).toBe(actions.length);
+      }),
+      RUNS,
+    );
+  });
+});
 function checkRow(row: CommandRow, ctx: Parameters<typeof processText>[1]): void {
-  // No task row runs on a tap, so no one-tap entry starts the evening routine (Requirement 33.19).
-  if (row.type.startsWith('task:')) expect(row.runText, row.id).toBeUndefined();
   if (row.runText === undefined) {
-    // A say-only row names a placeholder, a task, or the pointing confirmation.
-    expect(/<[^>]+>/u.test(row.say) || row.type.startsWith('task:') || row.type === 'confirm_pointed', row.id).toBe(true);
+    // A say-only row names a placeholder or is the pointing confirmation.
+    expect(/<[^>]+>/u.test(row.say) || row.type === 'confirm_pointed', row.id).toBe(true);
     return;
   }
   // A tappable row has no placeholder, and its text resolves to the same action as the spoken

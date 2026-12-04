@@ -65,6 +65,65 @@ function runUntilStopped(c: AvatarController, maxFrames = 72 * 30): number {
   return peak;
 }
 
+describe('AvatarController repeated sit and come here (task 34.4)', () => {
+  const FLOOR = surface('floor', { id: 'floor', center: vec3(0, -0.03, 0), halfExtents: { x: 4, z: 4 }, topY: undefined });
+  const TABLE = surface('table', { id: 'table', center: vec3(0.5, 0.75, -1) });
+
+  it('sits, comes back, and sits again three times on the same table, releasing the posture each time', () => {
+    const { controller, said, played, released, pointed } = setup([FLOOR, TABLE]);
+    for (let round = 0; round < 3; round += 1) {
+      expect(controller.execute({ type: 'sit_on', surface: 'table' })).toEqual({ status: 'started' });
+      runUntilStopped(controller);
+      expect(controller.mode).toBe('sitting');
+      expect(controller.pose.y).toBeCloseTo(0.8);
+      expect(played.filter((g) => g === 'sit')).toHaveLength(round + 1);
+      expect(released).toHaveLength(round);
+      expect(controller.execute({ type: 'come_here' })).toEqual({ status: 'started' });
+      // The posture is released as soon as she stands up to go, not on arrival.
+      expect(released).toHaveLength(round + 1);
+      runUntilStopped(controller);
+      expect(controller.mode).toBe('idle');
+    }
+    expect(said).toEqual([]);
+    expect(pointed).toEqual([]);
+  });
+
+  it('keeps sitting on the real table while table-labelled planes that cannot hold her appear', () => {
+    const surfaces: Surface[] = [FLOOR, TABLE];
+    const { controller, said } = setup(surfaces);
+    const decoys = [
+      surface('table', { id: 'side', center: vec3(0.3, 0.9, -0.4), normal: vec3(1, 0, 0), halfExtents: { x: 0, z: 1.5 } }),
+      surface('desk', { id: 'under', center: vec3(0, 0.8, -0.3), normal: vec3(0, -1, 0) }),
+      surface('table', { id: 'wall-ish', center: vec3(-0.5, 1, -0.6), normal: vec3(0, 0, 1), halfExtents: { x: 3, z: 0 } }),
+    ];
+    for (const decoy of decoys) {
+      surfaces.unshift(decoy);
+      expect(controller.execute({ type: 'sit_on', surface: 'desk' })).toEqual({ status: 'started' });
+      runUntilStopped(controller);
+      expect(controller.mode).toBe('sitting');
+      controller.execute({ type: 'come_here' });
+      runUntilStopped(controller);
+      expect(controller.mode).toBe('idle');
+    }
+    expect(said).toEqual([]);
+  });
+
+  it('sits again straight from sitting, and after go away', () => {
+    const { controller } = setup([FLOOR, TABLE]);
+    controller.execute({ type: 'sit_on', surface: 'table' });
+    runUntilStopped(controller);
+    expect(controller.execute({ type: 'sit_on', surface: 'table' })).toEqual({ status: 'started' });
+    runUntilStopped(controller);
+    expect(controller.mode).toBe('sitting');
+    controller.execute({ type: 'go_away' });
+    runUntilStopped(controller);
+    expect(controller.mode).toBe('away');
+    expect(controller.execute({ type: 'sit_on', surface: 'table' })).toEqual({ status: 'started' });
+    runUntilStopped(controller);
+    expect(controller.mode).toBe('sitting');
+  });
+});
+
 describe('AvatarController', () => {
   it('keeps her position and tells the Persona when the surface is missing', () => {
     const { controller, said, modes } = setup([]);

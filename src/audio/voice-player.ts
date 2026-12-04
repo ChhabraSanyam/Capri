@@ -91,12 +91,12 @@ export class VoicePlayer {
     this.analyser = analyser;
   }
 
-  /** Decode and pin the greeting and confirm lines. Never rejects. */
+  /** Decode and pin the greeting and light acknowledgement lines. Never rejects. */
   async preload(): Promise<void> {
     await this.loadIndex();
     const ids: string[] = [];
-    for (const category of SPEECH_OUTPUT.preloadCategories) {
-      for (const entry of this.voiceIndex.byCategory[category]) ids.push(entry.id);
+    for (const situation of SPEECH_OUTPUT.preloadSituations) {
+      for (const entry of this.voiceIndex.bySituation[situation]) ids.push(entry.id);
     }
     await Promise.all(ids.map((id) => this.getBuffer(id, true)));
   }

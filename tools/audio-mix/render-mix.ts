@@ -151,8 +151,8 @@ async function main(): Promise<void> {
   // The hack sequence as the app plays it: the pending line at AIM, cues on each phase (ducked,
   // because the line is still playing), then the success cue and the result line.
   const byId = new Map(index.lines.map((l) => [l.id, l]));
-  const confirm = byId.get('confirm_01') ?? index.lines[0];
-  const result = byId.get('task_complete_01') ?? index.lines[1];
+  const confirm = byId.get('light_ack_01') ?? index.lines[0];
+  const result = byId.get('hermes_done_01') ?? index.lines[1];
   if (confirm === undefined || result === undefined) throw new Error('voice index is empty');
   const flickAt = LEAD_S + HACK_SEQUENCE.aimS;
   const beamAt = flickAt + HACK_SEQUENCE.flickS;

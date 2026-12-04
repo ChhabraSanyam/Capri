@@ -172,7 +172,7 @@ describe('repository documents', () => {
 
   it('voice manifest and index agree, and a missing mp3 is reported', () => {
     expect(checkVoiceLibrary(manifestText, voiceIndex, () => true)).toEqual([]);
-    expect(checkVoiceLibrary(manifestText, voiceIndex, (f) => f !== 'quip_01.mp3')).toEqual(['voice file quip_01.mp3 for quip_01 is missing']);
+    expect(checkVoiceLibrary(manifestText, voiceIndex, (f) => f !== 'light_success_01.mp3')).toEqual(['voice file light_success_01.mp3 for light_success_01 is missing']);
     expect(checkVoiceLibrary('[greeting]\ngreeting_01 | neutral | Hi.\n', voiceIndex, () => true).length).toBeGreaterThan(0);
   });
 

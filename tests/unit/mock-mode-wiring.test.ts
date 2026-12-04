@@ -73,16 +73,16 @@ describe('Mock Mode network guard', () => {
 
 describe('Mock Mode default wiring', () => {
   it('resolves to Mock with the mock home and tells the user so on the entry page', () => {
-    const mode = resolveMode({}, false);
+    const mode = resolveMode({});
     expect(selectSmartHomeBackend(mode).kind).toBe('mock');
     expect(describeEntryMode(mode)).toMatchObject({ title: 'Mock Mode' });
     expect(describeEntryMode(mode).detail).toContain('No setup needed');
   });
 
-  it('names the missing settings when Live was requested without credentials', () => {
-    const banner = describeEntryMode(resolveMode({}, true));
+  it('stays in Mock Mode and names the missing setting of a half-entered set', () => {
+    const banner = describeEntryMode(resolveMode({ ha_url: 'https://ha.example' }));
     expect(banner.title).toBe('Mock Mode');
-    expect(banner.detail).toContain('ha_url, ha_token');
+    expect(banner.detail).toContain('ha_token');
   });
 
   it('sets the mode chip and emits the starting and later connection states', () => {
@@ -93,7 +93,7 @@ describe('Mock Mode default wiring', () => {
     const connection = createStore<ConnectionState>('connected');
     const home = { ...createMockHome(), connection } as SmartHomeBackend;
 
-    const stop = wireModeAndConnections(events, chips, resolveMode({}, false), home);
+    const stop = wireModeAndConnections(events, chips, resolveMode({}), home);
     expect(chips.chips[0]).toMatchObject({ label: 'Mock Mode' });
     expect(chips.stateOf('homeAssistant')).toBe('connected');
     expect(chips.stateOf('hermes')).toBe('not_configured');

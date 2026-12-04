@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { HERMES_CONNECT_TIMEOUT_MS } from '../../src/config/constants.js';
 import { HermesTransportError, type SseFrame } from '../../src/backends/hermes/hermes-adapter.js';
 import { SseParser, SseSource } from '../../src/backends/hermes/sse-source.js';
 
@@ -98,7 +99,61 @@ describe('SseSource', () => {
     );
   });
 
-  it('ends with a timeout when the stream goes idle, and quietly when the caller aborts', async () => {
+  it('applies no timeout to an open stream that stays silent for a long time (task 34.5)', async () => {
+    vi.useFakeTimers();
+    try {
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const source = new SseSource({
+        log: silent,
+        fetch: async (_url, init) => {
+          const stream = new ReadableStream<Uint8Array>({
+            start(c) {
+              controller = c;
+              c.enqueue(enc.encode(': open\n\n'));
+              init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+            },
+          });
+          return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+        },
+      });
+      const pending = collect(source.open('https://hermes.example/e', AUTH, new AbortController().signal));
+      let settled = false;
+      void pending.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      // Two hours with no byte at all, not even a keepalive.
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(settled).toBe(false);
+      controller.enqueue(enc.encode('id: 7\ndata: {"event":"run.completed","output":"late"}\n\n'));
+      controller.close();
+      await expect(pending).resolves.toEqual([{ id: '7', data: '{"event":"run.completed","output":"late"}' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('times out only while opening the request, after the connect timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const never = (_url: string, init: RequestInit): Promise<Response> =>
+        new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+      const source = new SseSource({ log: silent, fetch: never });
+      const pending = collect(source.open('https://hermes.example/e', AUTH, new AbortController().signal));
+      const caught = pending.catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(HERMES_CONNECT_TIMEOUT_MS - 1);
+      let early = false;
+      void caught.then(() => (early = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(early).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(await caught).toMatchObject({ error: { kind: 'timeout' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends quietly when the caller aborts', async () => {
     const hanging = (_url: string, init: RequestInit): Promise<Response> => {
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -108,13 +163,8 @@ describe('SseSource', () => {
       });
       return Promise.resolve(new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
     };
-    const idle = new SseSource({ log: silent, fetch: hanging, idleTimeoutMs: 20 });
-    await expect(collect(idle.open('https://hermes.example/e', AUTH, new AbortController().signal))).rejects.toMatchObject({
-      error: { kind: 'timeout' },
-    });
-
     const caller = new AbortController();
-    const quiet = new SseSource({ log: silent, fetch: hanging, idleTimeoutMs: 10_000 });
+    const quiet = new SseSource({ log: silent, fetch: hanging });
     setTimeout(() => caller.abort(), 10);
     await expect(collect(quiet.open('https://hermes.example/e', AUTH, caller.signal))).resolves.toEqual([]);
   });

@@ -79,7 +79,61 @@ Line: "Hi, I'm Capri! Okay, the lamp is on. Easy peasy." Voice: `en_US-kristin-m
 | WAV to OGG (`libopus`, 32 kbps) | 18,364 bytes, mono, 4.45 s |
 | WAV to M4A (`aac`, 64 kbps) | 39,465 bytes, mono, 4.45 s |
 
-At about 36 KB per 4.5 s line, a library of roughly 60 to 80 short lines stays within a few MB.
+At about 36 KB per 4.5 s line, a library of roughly 60 to 100 short lines stays within a few MB. The library now holds 88 lines.
+
+## The manifest (task 34.2)
+
+`voice/voice-manifest.txt` is the source of every recorded line. It is grouped by situation: a `[situation]`
+header opens a section, and each line below it is `id | claims | text`. A line has exactly one situation, the
+one of the section it sits in. `#` lines and blank lines are ignored. A line outside a section, an unknown
+situation name, a missing `|`, or an unknown `claims` value is a parse error.
+
+```
+[light_ack]
+light_ack_01 | ack | On it. Jacking in.
+light_ack_02 | ack | Hold still. Hacking the light.
+```
+
+`claims` says what a line may assert, and each situation fixes it, so the validator rejects a mismatch:
+`ack` (safe while a request is pending), `done` (only after success), `fail`, or `neutral`.
+
+The closed set of situations, with the Persona request that plays each (`src/domain/persona/situations.ts`):
+
+| Situation | Lines | Claims | Played for |
+|---|---|---|---|
+| `greeting` | 8 | neutral | the arrival greeting, and a spoken or typed "hi", "hello", "hey capri" |
+| `idle` | 0 | neutral | Reserved. No request plays it yet, so it has no lines |
+| `ignored` | 7 | neutral | the 60 s ignored reaction |
+| `light_ack` | 8 | ack | a light command sent, result pending |
+| `light_success` | 9 | done | a light command succeeded |
+| `light_fail` | 7 | fail | a light command failed |
+| `toggle_tease` | 7 | neutral | the same light toggled three times in a minute |
+| `hermes_thinking` | 7 | ack | an Ask Hermes request pending |
+| `hermes_done` | 7 | done | a Hermes run finished |
+| `hermes_fail` | 7 | fail | a Hermes run failed |
+| `timer` | 7 | neutral | a timer ran out (without a label) |
+| `generic_error` | 7 | fail | an integration failed |
+| `repeat` | 7 | neutral | "say that again" when speech was not understood |
+
+Every other Persona request (a surface, a device name, a list) is dynamic text with slots. It plays no
+library line and shows as a speech bubble with a chirp.
+
+Rules the validator enforces (`src/domain/speech/voice-manifest.ts`, and the `voice manifest valid` smoke check):
+
+- Each situation that a request plays has 5 to 10 lines. A reserved situation (`idle`) may have none.
+- A line has at most two sentences.
+- A line mentions a light, lamp, bulb, or device only in `light_ack`, `light_success`, `light_fail`, or
+  `toggle_tease`, and mentions Hermes, an agent, or a task only in the three `hermes_*` situations.
+- A line in a situation that can play before the work is finished (`ack`, `neutral`) uses no completion wording.
+- Ids are unique, lowercase, and become the file name `public/voice/<id>.mp3`.
+
+A Persona request picks only from the lines of its own situation, and never repeats the line it played last in
+that situation. A greeting therefore never says anything about lamps or Hermes.
+
+To change a line or add one: edit the manifest, then run `npm run voice`. It synthesises only changed lines
+(matched by a hash of the text), measures loudness, rewrites `public/voice/index.json` (which records each line's
+`situation`), and deletes the mp3 files of lines that left the manifest. Commit the manifest, the new and changed
+mp3 files, the deleted ones, and `index.json` together.
 
 ## For task 13.19
 

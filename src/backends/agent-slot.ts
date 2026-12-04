@@ -7,7 +7,7 @@
  *   `not_configured`, so the chip shows the truth and the tier router never routes to it.
  * - `set(agent)` swaps the agent. The Setup_Page (task 25) can then connect Hermes after the user
  *   saves the settings, without a reload. A running task keeps the handle it was given.
- * - With no agent, `chat` and `startTask` return a `bad_config` error naming no value.
+ * - With no agent, `ask` returns a `bad_config` error naming no value.
  *
  * Nothing here knows Hermes: no endpoint, header, or field name.
  */
@@ -15,12 +15,10 @@ import { createStore } from './observable.js';
 import {
   err,
   type AgentBackend,
-  type AgentChatRequest,
-  type AgentTaskRequest,
+  type AgentAskRequest,
   type BackendError,
   type ConnectionState,
   type Observable,
-  type ResponseContract,
   type Result,
   type TaskHandle,
 } from './types.js';
@@ -73,12 +71,12 @@ export class AgentSlot implements AgentBackend {
     return this.agent === undefined ? Promise.resolve(err(NO_AGENT)) : this.agent.testConnection();
   }
 
-  chat(req: AgentChatRequest, signal?: AbortSignal): Promise<Result<ResponseContract>> {
-    return this.agent === undefined ? Promise.resolve(err(NO_AGENT)) : this.agent.chat(req, signal);
+  startSession(): void {
+    this.agent?.startSession();
   }
 
-  startTask(req: AgentTaskRequest): Promise<Result<TaskHandle>> {
-    return this.agent === undefined ? Promise.resolve(err(NO_AGENT)) : this.agent.startTask(req);
+  ask(req: AgentAskRequest): Promise<Result<TaskHandle>> {
+    return this.agent === undefined ? Promise.resolve(err(NO_AGENT)) : this.agent.ask(req);
   }
 
   dispose(): void {

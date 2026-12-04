@@ -19,6 +19,7 @@
  */
 import type { FrameContext, HandState } from '../app/frame-context.js';
 import { CORE_JOINT, JOINT_FLOATS, TRACKED_JOINT_COUNT } from '../config/constants.js';
+import { areJointsPlausible, isPlausibleHand } from '../domain/pointing/hand-plausible.js';
 
 export type HandSide = 'left' | 'right';
 export const HAND_SIDES: readonly HandSide[] = ['left', 'right'];
@@ -248,7 +249,9 @@ export function createXrHandSource(deps: XrHandSourceDeps): HandSource {
         CORE_JOINT.indexTip * JOINT_FLOATS,
       );
     }
-    return true;
+    // A runtime can report a pose set for a hand that left the view: zeros, NaN, or one point for
+    // every joint. Such a hand is untracked, not a hand pinching at 0 m (task 34.1).
+    return areJointsPlausible(buffer.skeleton, SKELETON_JOINT_COUNT) && isPlausibleHand(out.joints);
   }
 
   let dominant: HandSide = parseDominantHand(deps.dominantHand);
@@ -283,8 +286,12 @@ export function createXrHandSource(deps: XrHandSourceDeps): HandSource {
           }
         }
       }
-      if (!seen.left) ctx.hands.left.tracked = false;
-      if (!seen.right) ctx.hands.right.tracked = false;
+      for (const side of HAND_SIDES) {
+        if (seen[side]) continue;
+        // An untracked hand never pinches (Requirement 34.1), even before the pinch tracker runs.
+        ctx.hands[side].tracked = false;
+        ctx.hands[side].pinching = false;
+      }
     },
   };
 }

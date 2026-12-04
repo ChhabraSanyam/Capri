@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { Logger } from '../../src/app/logger.js';
-import { TextEntry, TEXT_ENTRY_PROMPTS } from '../../src/app/text-entry.js';
+import { TextEntry, ASK_HERMES_PROMPT } from '../../src/app/text-entry.js';
 import { TEXT_ENTRY_UNAVAILABLE } from '../../src/domain/hud/hud-view.js';
 import { SystemKeyboard, type KeyboardSession } from '../../src/ui/system-keyboard.js';
 
@@ -136,7 +136,7 @@ describe('SystemKeyboard (task 33.9, A22)', () => {
   });
 });
 
-describe('TextEntry routing (task 33.9, Requirements 33.53 to 33.58)', () => {
+describe('TextEntry (tasks 33.9, 34.6, Requirements 34.57, 34.59, 34.65)', () => {
   function rig(opts: { supported?: boolean; connected?: boolean } = {}) {
     const { keyboard, field } = setup(opts.supported ?? true);
     const sent: string[] = [];
@@ -144,11 +144,7 @@ describe('TextEntry routing (task 33.9, Requirements 33.53 to 33.58)', () => {
     let notConnected = 0;
     const entry = new TextEntry({
       keyboard,
-      targets: {
-        command: async (t) => void sent.push(`command:${t}`),
-        ask: async (t) => void sent.push(`ask:${t}`),
-        task: async (t) => void sent.push(`task:${t}`),
-      },
+      ask: async (t) => void sent.push(t),
       isHermesConnected: () => opts.connected ?? true,
       sayNotConnected: () => void (notConnected += 1),
       showLine: (t) => void lines.push(t),
@@ -156,42 +152,29 @@ describe('TextEntry routing (task 33.9, Requirements 33.53 to 33.58)', () => {
     });
     return { entry, keyboard, field, sent, lines, notConnected: () => notConnected };
   }
-
-  it('sends the text to the target of the purpose and shows it as the transcript', async () => {
-    for (const purpose of ['command', 'ask', 'task'] as const) {
-      const r = rig();
-      const done = r.entry.open(purpose);
-      expect(r.field()!.placeholder).toBe(TEXT_ENTRY_PROMPTS[purpose]);
-      r.keyboard.submit('water the plants');
-      await expect(done).resolves.toBe('submitted');
-      expect(r.sent).toEqual([`${purpose}:water the plants`]);
-      expect(r.lines[r.lines.length - 1]).toBe('water the plants');
-    }
-  });
-
-  it('says the not-connected line instead of opening the keyboard for Hermes without Hermes', async () => {
-    for (const purpose of ['ask', 'task'] as const) {
-      const r = rig({ connected: false });
-      await expect(r.entry.open(purpose)).resolves.toBe('not_connected');
-      expect(r.notConnected()).toBe(1);
-      expect(r.keyboard.isOpen).toBe(false);
-    }
-    // Typed commands do not need Hermes.
-    const r = rig({ connected: false });
-    const done = r.entry.open('command');
-    expect(r.keyboard.isOpen).toBe(true);
-    r.keyboard.submit('come here');
+  it('opens the keyboard for Ask Hermes only, sends the text to Hermes, and shows it as the transcript', async () => {
+    const r = rig();
+    const done = r.entry.open();
+    expect(r.field()!.placeholder).toBe(ASK_HERMES_PROMPT);
+    r.keyboard.submit('water the plants');
     await expect(done).resolves.toBe('submitted');
-    expect(r.sent).toEqual(['command:come here']);
+    expect(r.sent).toEqual(['water the plants']);
+    expect(r.lines[r.lines.length - 1]).toBe('water the plants');
   });
-
+  it('says the not-connected line instead of opening the keyboard without Hermes', async () => {
+    const r = rig({ connected: false });
+    await expect(r.entry.open()).resolves.toBe('not_connected');
+    expect(r.notConnected()).toBe(1);
+    expect(r.keyboard.isOpen).toBe(false);
+    expect(r.sent).toEqual([]);
+  });
   it('says text entry is unavailable without the system keyboard, and sends nothing on a cancel', async () => {
     const r = rig({ supported: false });
     expect(r.entry.available).toBe(false);
-    await expect(r.entry.open('command')).resolves.toBe('unsupported');
+    await expect(r.entry.open()).resolves.toBe('unsupported');
     expect(r.lines).toEqual([TEXT_ENTRY_UNAVAILABLE]);
     const c = rig();
-    const done = c.entry.open('ask');
+    const done = c.entry.open();
     c.keyboard.cancel();
     await expect(done).resolves.toBe('cancelled');
     expect(c.sent).toEqual([]);

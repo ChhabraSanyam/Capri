@@ -18,7 +18,7 @@ import { HUD_MENU } from '../../config/constants.js';
 import type { HeadPose } from '../placement.js';
 import { place, type Handedness, type UiPose } from '../ui-placement.js';
 
-/** Tiles with their own content. Ask Hermes, Give Hermes a task, and Close act at once. */
+/** Tiles with their own content. Ask Hermes and Close act at once. */
 export type HudTile = 'status' | 'lights' | 'commands';
 export const HUD_TILES: readonly HudTile[] = ['status', 'lights', 'commands'];
 

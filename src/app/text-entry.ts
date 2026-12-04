@@ -1,18 +1,15 @@
 /**
- * Text entry (task 33.9, Requirements 33.52 to 33.58): what happens when a HUD_Menu text tile or the
- * spoken "ask hermes" opens the System_Keyboard, and where the typed text goes.
+ * Text entry (tasks 33.9, 34.6, Requirements 33.52 to 33.58, 34.57, 34.65): what happens when the HUD_Menu
+ * Ask Hermes tile or the spoken "ask hermes" opens the System_Keyboard, and where the typed text goes.
  *
- * - `command` (Commands tile, Type): the text goes through `processText` exactly as speech does
- *   (`VoiceLoop.submitText(text, 'keyboard')`, Requirement 33.53). Free text that matches no command
- *   goes to Hermes as chat while it is connected, as typed text always did.
- * - `ask` (Ask Hermes tile, or "ask hermes"): the text goes to Hermes as Tier 2 chat, and the reply
- *   shows in Capri's Speech_Bubble after her thinking line (Requirement 33.55).
- * - `task` (Give Hermes a task tile): the text starts a long-running Hermes task through the task
- *   flow, with the Task_Panel steps and approvals (Requirement 33.56).
+ * Ask Hermes is the only reason the keyboard opens. The typed text goes to Hermes as one run
+ * (`VoiceLoop.askHermes`, the task 34.5 path), and the reply shows in Capri's Speech_Bubble after her
+ * thinking line. Text typed anywhere else is never sent to Hermes, and there is no keyboard for
+ * typing commands to Capri (the HUD "Type" button is gone).
  *
- * While Hermes is not connected, `ask` and `task` do not open the keyboard: Capri says the in-character
- * not-connected line (task 33.4, Requirement 33.58). Without the System_Keyboard nothing opens and the
- * Transcript_Bubble says text entry is unavailable (the HUD_Menu hides the tiles, Requirement 33.54).
+ * While Hermes is not connected the keyboard does not open: Capri says the in-character not-connected
+ * line (task 33.4, Requirement 34.59). Without the System_Keyboard nothing opens and the
+ * Transcript_Bubble says text entry is unavailable (the HUD_Menu hides the tile, Requirement 33.54).
  *
  * The typed text is shown in the Transcript_Bubble like heard words, and never logged.
  * No DOM and no Three.js here, so it runs under Node with a fake keyboard.
@@ -21,28 +18,16 @@ import { TEXT_ENTRY_UNAVAILABLE } from '../domain/hud/hud-view.js';
 import type { SystemKeyboardPort } from '../ui/system-keyboard.js';
 import type { Logger } from './logger.js';
 
-export type TextEntryPurpose = 'ask' | 'task' | 'command';
-
-/** The keyboard field's placeholder for each purpose. */
-export const TEXT_ENTRY_PROMPTS: Readonly<Record<TextEntryPurpose, string>> = {
-  ask: 'Ask Hermes anything',
-  task: 'Give Hermes a task',
-  command: 'Type a command for Capri',
-};
+/** The keyboard field's placeholder. */
+export const ASK_HERMES_PROMPT = 'Ask Hermes anything';
 
 /** What an `open` came to. */
 export type TextEntryOutcome = 'submitted' | 'cancelled' | 'not_connected' | 'unsupported';
 
-/** Where submitted text goes. `VoiceLoop` provides all three. */
-export interface TextEntryTargets {
-  command(text: string): Promise<void>;
-  ask(text: string): Promise<void>;
-  task(text: string): Promise<void>;
-}
-
 export interface TextEntryDeps {
   readonly keyboard: SystemKeyboardPort;
-  readonly targets: TextEntryTargets;
+  /** Where the submitted text goes. `VoiceLoop.askHermes` provides it. */
+  readonly ask: (text: string) => Promise<void>;
   readonly isHermesConnected: () => boolean;
   /** Capri says the not-connected line (Persona `hermes_not_connected`). */
   readonly sayNotConnected: () => void;
@@ -54,7 +39,7 @@ export interface TextEntryDeps {
 export class TextEntry {
   constructor(private readonly deps: TextEntryDeps) {}
 
-  /** The System_Keyboard can show now. The HUD_Menu hides the text tiles when it cannot. */
+  /** The System_Keyboard can show now. The HUD_Menu hides the Ask Hermes tile when it cannot. */
   get available(): boolean {
     return this.deps.keyboard.supported;
   }
@@ -64,13 +49,13 @@ export class TextEntry {
   }
 
   /**
-   * Open the keyboard for `purpose` and route the text. Resolves once the text was handed on (the
-   * chat or task itself may still be running), or straight away when nothing opened.
+   * Open the keyboard for Ask Hermes and send the text. Resolves once the text was handed on (the run
+   * itself may still be going), or straight away when nothing opened.
    */
-  async open(purpose: TextEntryPurpose): Promise<TextEntryOutcome> {
+  async open(): Promise<TextEntryOutcome> {
     const { keyboard, logger } = this.deps;
-    if (purpose !== 'command' && !this.deps.isHermesConnected()) {
-      logger.info(`text entry: ${purpose} while Hermes is not connected`);
+    if (!this.deps.isHermesConnected()) {
+      logger.info('text entry: Ask Hermes while Hermes is not connected');
       this.deps.sayNotConnected();
       return 'not_connected';
     }
@@ -80,17 +65,15 @@ export class TextEntry {
       return 'unsupported';
     }
     // A prompt that is still open (its keyboard may never have shown) is replaced, never stacked.
-    const prompt = TEXT_ENTRY_PROMPTS[purpose];
-    this.deps.showLine(`${prompt}: type, then Done`);
-    const result = await keyboard.open(prompt);
+    this.deps.showLine(`${ASK_HERMES_PROMPT}: type, then Done`);
+    const result = await keyboard.open(ASK_HERMES_PROMPT);
     if (result.kind !== 'submitted') {
-      logger.info(`text entry: ${purpose} closed without text (${result.reason})`);
+      logger.info(`text entry: closed without text (${result.reason})`);
       return 'cancelled';
     }
-    logger.info(`text entry: ${purpose} text sent`);
+    logger.info('text entry: text sent to Hermes');
     this.deps.showLine(result.text);
-    const target = this.deps.targets[purpose];
-    await target.call(this.deps.targets, result.text);
+    await this.deps.ask(result.text);
     return 'submitted';
   }
 }

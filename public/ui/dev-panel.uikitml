@@ -43,7 +43,7 @@
     </div>
     <div class="row">
       <Button id="sit_table"><ButtonLabel>Sit on table</ButtonLabel></Button>
-      <Button id="perch_table"><ButtonLabel>Perch on table</ButtonLabel></Button>
+      <Button id="sit_couch"><ButtonLabel>Sit on couch</ButtonLabel></Button>
     </div>
     <div class="row">
       <Button id="point_floor"><ButtonLabel>Point at floor</ButtonLabel></Button>

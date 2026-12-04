@@ -11,21 +11,21 @@ describe('parseVoiceIndex', () => {
   it('reads the design format and fills defaults', () => {
     const index = parseVoiceIndex({
       lines: [
-        { id: 'greeting_01', category: 'greeting', claims: 'neutral', file: 'greeting_01.mp3', durationMs: 1400, text: 'Hi!' },
-        { id: 'confirm_01', category: 'confirm', text: 'On it.' },
+        { id: 'greeting_01', situation: 'greeting', claims: 'neutral', file: 'greeting_01.mp3', durationMs: 1400, text: 'Hi!' },
+        { id: 'light_ack_01', situation: 'light_ack', text: 'On it.' },
       ],
     });
     expect(index.byId.size).toBe(2);
-    expect(index.byId.get('confirm_01')).toMatchObject({ claims: 'ack', file: 'confirm_01.mp3', durationMs: undefined });
-    expect(index.byCategory.greeting.map((e) => e.id)).toEqual(['greeting_01']);
-    expect(index.byCategory.tease).toEqual([]);
+    expect(index.byId.get('light_ack_01')).toMatchObject({ claims: 'ack', file: 'light_ack_01.mp3', durationMs: undefined });
+    expect(index.bySituation.greeting.map((e) => e.id)).toEqual(['greeting_01']);
+    expect(index.bySituation.toggle_tease).toEqual([]);
   });
   it('accepts a bare array and skips bad entries', () => {
     const index = parseVoiceIndex([
-      { id: 'a', category: 'quip' },
-      { id: 'b', category: 'nope' },
-      { id: '', category: 'quip' },
-      { id: 'c', category: 'quip', file: '../secret.mp3' },
+      { id: 'a', situation: 'light_success' },
+      { id: 'b', situation: 'nope' },
+      { id: '', situation: 'light_success' },
+      { id: 'c', situation: 'light_success', file: '../secret.mp3' },
       'junk',
     ]);
     expect([...index.byId.keys()]).toEqual(['a']);
@@ -36,11 +36,11 @@ describe('parseVoiceIndex', () => {
   });
   it('reads the line gain, defaults it to 0 dB, and clamps it (task 27.3)', () => {
     const index = parseVoiceIndex([
-      { id: 'a', category: 'quip', gainDb: -1.4 },
-      { id: 'b', category: 'quip' },
-      { id: 'c', category: 'quip', gainDb: 40 },
-      { id: 'd', category: 'quip', gainDb: 'loud' },
-      { id: 'e', category: 'quip', gainDb: -99 },
+      { id: 'a', situation: 'light_success', gainDb: -1.4 },
+      { id: 'b', situation: 'light_success' },
+      { id: 'c', situation: 'light_success', gainDb: 40 },
+      { id: 'd', situation: 'light_success', gainDb: 'loud' },
+      { id: 'e', situation: 'light_success', gainDb: -99 },
     ]);
     expect([...index.byId.values()].map((e) => e.gainDb)).toEqual([-1.4, 0, VOICE_GAIN_RANGE_DB.max, 0, VOICE_GAIN_RANGE_DB.min]);
     expect(dbToGain(0)).toBe(1);

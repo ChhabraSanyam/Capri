@@ -12,7 +12,7 @@ npm test -- --run
 npm run fetch:vosk      # downloads the 41 MB Vosk model into the git-ignored public/vosk/
 npm run build:lexicon   # builds public/vosk/lexicon.txt from that model
 vite build              # copies public/ into dist/
-npm run check           # eslint on src/domain, then the 22 smoke checks in tools/checks/ (reads src/, dist/, and the repo docs)
+npm run check           # eslint on src/domain, then the 21 smoke checks in tools/checks/ (reads src/, dist/, and the repo docs)
 ```
 
 The steps are chained with `&&`, so any failing step (including one failing smoke check) fails the build, and Vercel keeps serving the previous production deployment. `npm run check` runs last because its `dist/` checks need the fresh build. It prints one PASS or FAIL line per check in the build log.
@@ -90,7 +90,7 @@ Served locally with the `vercel.json` rewrites and headers applied, in headless 
 The hosted origin is `https://project-capri.sanyamchhabra.in` (no trailing slash, no path). Use this exact string in the README CORS snippets (tasks 25.12 and 27.8) and the submission files. It is deliberately not in `src/` or `vercel.json`. The Home Assistant `cors_allowed_origins` and the Hermes `API_SERVER_CORS_ORIGINS` entries must both list this origin. The user-facing steps (HTTPS options, CORS for both backends, the `/config/www` same-origin option, and troubleshooting) are in the README section "Live Mode". The `/config/www` option does not get the headers described above, because Vercel does not serve it.
 
 ## Deploying to Vercel (task 19.6)
-Status when this section was written: the repo is a git repository on branch `main` with **no commits and no remote**, the Vercel CLI is **not installed**, and `project-capri.sanyamchhabra.in` has no DNS record yet. The domain's nameservers are Cloudflare's (`max.ns.cloudflare.com`, `lilith.ns.cloudflare.com`). `npm run build:vercel` passes locally (typecheck, tests, Vosk fetch, lexicon, `vite build`, and `npm run check` with 22 of 22 smoke checks passing, task 27.5).
+Status when this section was written: the repo is a git repository on branch `main` with **no commits and no remote**, the Vercel CLI is **not installed**, and `project-capri.sanyamchhabra.in` has no DNS record yet. The domain's nameservers are Cloudflare's (`max.ns.cloudflare.com`, `lilith.ns.cloudflare.com`). `npm run build:vercel` passes locally (typecheck, tests, Vosk fetch, lexicon, `vite build`, and `npm run check` with the smoke checks all passing, task 27.5).
 
 ### 1. Pick one deploy route
 **A. Git integration (recommended: every push to `main` redeploys production).**
@@ -129,13 +129,13 @@ Project Settings, General, Node.js Version: **22.x**, then Save. The build runs 
 ### 4. What to expect from the first build
 - The Vosk fetch runs `unzip` and `tar` on Vercel's build image. If the build log shows `unzip: command not found` or similar from `npm run fetch:vosk`, report it. The cheapest fixes are, in order: (1) change `tools/fetch-vosk-model.ts` to use a Node-only extractor, (2) commit the extracted model (41 MB, so it needs Git LFS or a release asset).
 - If `alphacephei.com` is unreachable, the build fails and the previous deployment stays live.
-- If the log ends with `N of 22 checks passed.`, a smoke check failed. The `FAIL` line above it names the check and lists each problem. Fix it, or commit the missing file, and push again. Run `npm run check` locally after `npm run build` to reproduce.
+- If the log ends with `N of 21 checks passed.`, a smoke check failed. The `FAIL` line above it names the check and lists each problem. Fix it, or commit the missing file, and push again. Run `npm run check` locally after `npm run build` to reproduce.
 - The first deployed page gets the CSP check in "Post-deploy smoke check" below. Relax only the directive that blocks something, and record why in this file.
 
 ### 5. Post-deploy smoke check
 Open `https://project-capri.sanyamchhabra.in/` (the `*.vercel.app` URL works the same before the domain is verified).
 1. The entry page loads over HTTPS with a valid certificate, and DevTools Console shows no `Content-Security-Policy` violations (reload once with the cache disabled).
-2. The Mock Mode badge shows, and no setup is needed.
+2. A full-page loading screen with a progress bar shows from first paint and fades out within a moment, **Enter AR** becomes enabled without waiting for the voice model, and the Mock Mode badge shows. No setup is needed.
 3. The voice model reaches "Voice model ready" (the 41 MB download is slow once, then cached). No `eval`, `data:`, or `blob:` violations from the worker.
 4. Network tab: `/vosk/*` and `/assets/*` return `Cache-Control: public, max-age=31536000, immutable`, and `/voice/*.mp3` return 200 with an audio content type (a 404 here must not come back as HTML).
 5. On Quest Browser, Enter AR starts an immersive session.

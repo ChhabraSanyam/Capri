@@ -981,6 +981,45 @@ Rows cover every command type in `phrases.ts`: lights (turn on, turn off, dim, b
 
 **System_Keyboard.** `ui/system-keyboard.ts` keeps one off-screen DOM `<input>`. When a text-entry tile opens, it checks `session.isSystemKeyboardSupported` (A22), focuses the input to show the Quest system keyboard, and on Enter passes the text to one of three targets: `processText` (typed commands, same path as speech), `AgentBackend.chat` (Ask Hermes, reply in the Speech_Bubble), or `TaskFlow.start` (Give Hermes a task, Task_Panel with steps and approvals). When the keyboard is unsupported, the text-entry tiles are hidden and the HUD says text entry is unavailable. While Hermes is not connected the two Hermes tiles read "Set up Hermes on the 2D page" and Persona says so in character. The Setup_Page Hermes section gains one plain sentence on what Hermes does in Capri.
 
+### Headset round 2 revisions (Requirement 34)
+A second headset session produced the changes below (task 34). Each row replaces earlier behaviour, and the earlier criteria stay in `requirements.md` marked as superseded. Items marked "verify" are confirmed by the named task before code depends on them.
+| Earlier behaviour | New behaviour | Requirements | Main modules |
+|---|---|---|---|
+| Untracked left hand can read as pinching, so push-to-talk starts | Untracked hand never pinches, loss of tracking ends push-to-talk, pinch needs 2 tracked frames | 34.1 to 34.5 | `domain/pinch.ts` (or the existing pinch detector), new `domain/hand-plausible.ts`, `app/talk-gesture.ts`, `xr/hand-state.ts` |
+| Voice lines picked from 8 broad categories | One Situation_Tag per line, per-request situation mapping | 34.6 to 34.13 | `voice/voice-manifest.txt`, `domain/speech/voice-manifest.ts`, `domain/persona/*`, `app/greeting.ts`, `app/personality.ts`, `public/voice/` |
+| Plain entry page, no visible loading, separate Live Mode switch | Dark minimal Entry_Page, Loading_Screen, Live_Mode derived from credentials | 34.14 to 34.24 | `index.html`, `ui/setup-page/`, new `domain/load-progress.ts`, `domain/settings/`, `ui/loading-card.ts` |
+| Repeated sit fails, desk, table, and perch overlap, many low-value commands | Fixed repeat sit, one table-sitting command, trimmed command set | 34.25 to 34.34 | `domain/surfaces.ts`, `domain/navigation.ts`, `avatar/avatar-controller.ts`, `domain/speech-lang/phrases.ts`, `domain/commands/command-catalog.ts`, `ui/dev-panel.ts` |
+| Hermes chat mode plus task mode, idle timeouts, one session per request, large context | One run path, one Hermes_Session, connect timeout only, connection re-test, text note context | 34.35 to 34.54 | `backends/hermes/*`, `app/agent-wiring.ts`, `app/task-flow.ts`, new `domain/hermes-connection.ts`, new `app/hermes-connection-monitor.ts`, `domain/context/spatial-context.ts` |
+| HUD with Give Hermes a task and Type, chat and task phrases routed to Hermes | Five tiles, Ask Hermes as the only Hermes entry, local greetings, Thinking_Indicator | 34.55 to 34.65 | `domain/hud/hud-model.ts`, `ui/hud/hud-menu.ts`, `domain/contract/tier-router.ts`, `domain/speech-lang/*`, new `ui/thinking-indicator.ts`, `domain/bubble-stack.ts` |
+| Docs describe round 1 behaviour | Docs describe round 2 behaviour | 34.66 to 34.68 | `README.md`, `docs/*.md` |
+
+**Hand plausibility and push-to-talk.** `isPlausibleHand(joints): boolean` is pure. It is false when any required joint is missing, any coordinate is not finite, all joints are the zero vector, or every joint equals the first. `HandState.tracked` is `tracked && isPlausibleHand`, and `HandState.pinching` is forced to false whenever `tracked` is false, in the detector and not only in the consumer. The pinch tracker counts consecutive tracked frames and reports `pinching` after 2. `talk-gesture.ts` ends push-to-talk on the first frame where the non-dominant hand is not tracked (stop capture, discard the utterance, hide the bubble) and arms a new start only after one frame with the pinch released or the hand tracked-and-open. The root cause is recorded by task 34.1 before the change.
+
+**Situational voice lines.** The manifest format becomes `situation | id | text | claims?`. `PersonaRequest` kinds map to exactly one `Situation` through a total table in `domain/persona/situations.ts`:
+```ts
+type Situation =
+  | 'greeting' | 'idle' | 'ignored' | 'light_ack' | 'light_success' | 'light_fail' | 'toggle_tease'
+  | 'hermes_thinking' | 'hermes_done' | 'hermes_fail' | 'timer' | 'generic_error';   // plus audit additions
+const SITUATION_OF: Record<PersonaRequestKind, Situation>;   // total
+function pickLine(manifest: Manifest, kind: PersonaRequestKind, last?: string): VoiceLine; // only lines with line.situation === SITUATION_OF[kind]
+```
+Old category to situation mapping used by the audit: `greeting` to greeting, `confirm` to light_ack, `celebrate` to light_success, `error` to light_fail or generic_error, `tease` to toggle_tease or ignored, `quip` to idle, `thinking` to hermes_thinking, `task-complete` to hermes_done. The validator rejects a line that matches a subject keyword list (light, lamp, bulb, device, hermes) outside the situations about that subject (light_*, toggle_tease for lights and devices, hermes_* for Hermes). Audio regeneration uses the existing `npm run voice` script and writes the loudness gain index beside the files.
+
+**Entry_Page and Loading_Screen.** A pure `domain/load-progress.ts` takes `{ app, avatar, voiceLibrary }` byte or count fractions and returns `{ fraction, minimumReady, failure? }` with weights proportional to expected size (the VRM is about 11 MB), and `minimumReady` is true when all three are complete. The Vosk model is reported separately in the status row and is never part of `minimumReady`. The Loading_Screen is a full-page element present in the initial HTML, so it shows from first paint, and the app removes it with a 0.4 s fade. Task 34.3 records why the earlier loading section was not visible. Live_Mode is derived: `resolveMode(credentials)` returns Live_Mode when at least one complete Home Assistant or Hermes set is saved, and Mock_Mode otherwise, so the stored `liveRequested` flag is written by the save and forget actions, never by a user switch, and the badge subscribes to the same state.
+
+**Spatial commands.** The command set is the closed list in Requirement 34.32. `phrases.ts` keeps one `sit_on` phrase for table-class surfaces and one for the couch (only when the couch resolves as a distinct Surface), drops `perch` as a phrase (the Avatar ability stays internal), and the parser maps "sit on the desk" to the table phrase as an alias when it adds no Vosk fragment. The repeat-sit root cause is recorded by task 34.4 with evidence from IWER, with the candidate causes listed in the task.
+
+**Hermes run path.** One call, `AgentBackend.ask({ text, note })`, posts `/v1/runs` with `{ input, instructions, session_id }`. Verified in task 34.5 (docs/hermes-integration.md section I): the runs endpoint reads `session_id` from the body, not the `X-Hermes-Session-Id` header, and loads that session's stored history and follows the event stream with `last_seq` reconnect. Steps and approvals come from the run events, and the Task_Panel opens on the first step or approval event only. The final text comes from the run output, the reply goes through the same `validateContract` as before, and plain text is trimmed to 280 characters at a word boundary. `reasoning_content` and any chain-of-thought field is never read. Session: `createHermesSession()` returns `crypto.randomUUID()` held in a module variable, never written to storage, a URL, or a log, and `newAsk` sends only the new message when the server keeps history (verify). Timeouts: only `HERMES_CONNECT_TIMEOUT_MS` (15 s) applies to opening a request. The user cancel aborts through `AbortController`.
+
+**Hermes connection state.** `domain/hermes-connection.ts` is a pure reducer over `{ state, lastTestAt }` with events `session_start`, `send_requested`, `test_result(ok | auth | network | cors)`, `tick(now, visible)`, and `reply_slow`. Only a failing `test_result` sets `failed`, `reply_slow` and dropped streams never change `state`, `session_start` and `send_requested` while `failed` request a test, and `tick` requests a test every 30 s while `failed` and visible. The 2D status and the HUD chip read the same state.
+
+**Spatial_Context as text.** `buildSpatialNote(world): string` returns one or two sentences such as `Pointing at: desk lamp. Lights: desk lamp on, floor lamp off.`, capped at 1024 characters (device list truncated by whole entries, then a count). It reads no positions, Surfaces, or Avatar fields and no credentials. The Response_Contract request shape stays the same.
+
+**Ask Hermes as the only entry.** `TierRouter` returns `ask_hermes` only for the parsed "ask hermes" intent and the HUD tile. Free-form chat, typed text, and task phrases fall to the Tier_1 fallback line. Greeting phrases parse to a `greet` intent that plays one `greeting` line and the wave gesture locally. The System_Keyboard opens only from Ask Hermes. The HUD tiles are `['status', 'lights', 'commands', 'ask_hermes', 'close']`, and the Commands list drops the Hermes group, so `buildCommandCatalog` returns only the `lights` and `capri` groups.
+
+**Thinking_Indicator.** `ui/thinking-indicator.ts` holds three `MeshBasicMaterial` discs created once. Each frame it writes three scale and opacity values in place from a sine of the clock, with no object creation. `bubble-stack.ts` takes the indicator rectangle as a third stacked item, so with the Transcript_Bubble and the Speech_Bubble the three never overlap. Visibility follows the pending flag from the Hermes request state, so reply, failure, and cancel all hide it.
+
+**Assumptions to confirm during review.** The Hermes reply limit (280 characters), the connect timeout (15 s), the 30 s re-test interval, the 1024-character note cap, and the 2-frame pinch hold are chosen values. The 280-character limit replaces the 2-sentence truncation for Hermes-originated text only, because Hermes answers are not authored Persona lines.
 ## Data Models
 
 All persisted data is versioned by key (`capri.v1.*`). Loading tolerates missing or corrupt values by returning defaults and never throws into the app.
@@ -1278,6 +1317,7 @@ After Requirement 33 the same property applies to System_Keyboard text (Requirem
 *For any* category with at least two variants and any number of consecutive picks, no two consecutive picks are the same variant.
 
 **Validates: Requirements 16.12**
+*Revised by Requirement 34.12 and Property 55: the no-repeat rule applies within each Situation_Tag.*
 
 ### Property 24: Mouth driver bounds
 
@@ -1290,6 +1330,7 @@ After Requirement 33 the same property applies to System_Keyboard text (Requirem
 *For any* valid manifest, formatting then parsing returns an equal manifest, and the validator accepts a manifest exactly when all eight categories exist, each has 5 to 10 variants, and every line is at most two sentences.
 
 **Validates: Requirements 16.2, 16.3, 16.5, 22.2**
+*Revised by Requirements 34.6 to 34.11 and Property 55: the validator checks Situation_Tags, 5 to 10 variants per used tag, and off-subject mentions.*
 
 ### Property 26: Sentence limit
 
@@ -1380,6 +1421,7 @@ After Requirement 33 the same property applies to System_Keyboard text (Requirem
 *For any* world state, the built context has exactly the five keys (`pointedDevice`, `gazeTarget`, `devices`, `surfaces`, `avatar`), its serialised size is within the cap, and it round-trips through JSON unchanged.
 
 **Validates: Requirements 17.3, 20.3, 20.4**
+*Superseded by Requirement 34.54 and Property 60: the Spatial_Context is a bounded text note with no coordinates and no secrets.*
 
 ### Property 41: Response_Contract validation and action gating
 
@@ -1394,6 +1436,7 @@ After Requirement 33 the same property applies to System_Keyboard text (Requirem
 **Validates: Requirements 17.11, 20.1, 20.8, 20.9**
 
 After Requirement 33, the not-connected case (including Mock Mode, which has no agent) yields the `hermes_not_connected` line for task intents, Ask Hermes prompts, and typed chat (Requirement 33.18).
+After Requirement 34, only the Ask Hermes entry reaches Hermes, and the not-connected line is given only for Ask Hermes (Requirements 34.58 and 34.59, Property 61).
 
 ### Property 43: Task model monotonicity and transport conformance
 
@@ -1442,12 +1485,14 @@ After Requirement 33, the not-connected case (including Mock Mode, which has no 
 *For any* device registry, `buildCommandCatalog` contains at least one row for every command type in the phrase table, each row belongs to exactly one of the Lights, Capri, and Hermes groups, every row with `runText` resolves through `processText` to the same action as the spoken phrase, and no task row has `runText`.
 
 **Validates: Requirements 33.19, 33.49, 33.50, 33.51**
+*Revised by Requirements 34.32 and 34.56: the catalog has the Lights and Capri groups only, one table-sitting row, and no perch or Hermes rows.*
 
 ### Property 51: HUD toggling, fixed placement, and auto-hide
 
 *For any* timeline of Wrist_Button pokes, tile interactions, flow starts, head poses, and clock ticks, the HUD_Menu is open exactly when the last toggle opened it and no inactivity of 30 s, flow start, or Close has happened since; and while it stays open its pose equals the pose computed at the moment it opened.
 
 **Validates: Requirements 33.38, 33.40, 33.42, 33.43**
+*Revised by Requirement 34.55 and Property 62: the tile set is Status, Lights, Commands, Ask Hermes, and Close.*
 
 ### Property 52: Dev query flags are explicit
 
@@ -1461,6 +1506,33 @@ After Requirement 33, the not-connected case (including Mock Mode, which has no 
 
 **Validates: Requirements 33.24, 33.25, 33.26, 33.27, 33.28**
 
+### Property 54: Untracked hands never pinch
+*For any* sequence of hand frames with random joint positions, tracking losses, and tracking returns, a hand reports `pinching` only while it is tracked with plausible joints and the pinch has held for at least 2 consecutive frames, push-to-talk is inactive within 0.1 s after the non-dominant hand loses tracking, and push-to-talk never starts on tracking return without a new pinch.
+**Validates: Requirements 34.1, 34.2, 34.3, 34.4, 34.5**
+### Property 55: Voice lines match their situation
+*For any* Persona request kind and any valid manifest, the picked line has the Situation_Tag mapped to that request kind, the line never repeats the previous pick of that tag when the tag has at least two variants, and *for any* line that mentions a device, a light, or Hermes outside its matching situations, the validator rejects the manifest.
+**Validates: Requirements 34.6, 34.7, 34.8, 34.9, 34.10, 34.11, 34.12**
+### Property 56: Live mode follows credentials
+*For any* sequence of save, partial save, and forget actions on the Home Assistant and Hermes credentials, the resolved mode is Live_Mode exactly when at least one complete credential set is saved, forget returns Mock_Mode, and the mode badge value equals the resolved mode after every action.
+**Validates: Requirements 34.22, 34.23, 34.24**
+### Property 57: Repeated sit and come-here sequences succeed
+*For any* sequence of sit, come-here, and go-away commands and any Surface set that contains at least one valid table-class Surface, every sit command ends with the Avatar sitting on a table-class Surface and the Avatar releases the sitting posture before each non-sit command.
+**Validates: Requirements 34.25, 34.26, 34.27**
+### Property 58: One Hermes session per page load
+*For any* sequence of Ask Hermes requests within one page load, every request carries the same Hermes_Session id, the request contains only the new user message, the id appears in no storage, URL, or log output, and a new page load produces a different id.
+**Validates: Requirements 34.42, 34.43, 34.44, 34.45**
+### Property 59: Slow replies never fail the connection
+*For any* timeline of slow replies, dropped streams, connection test results, visibility changes, and clock ticks, the Hermes connection state becomes failed only after a test result of authentication, network, or CORS failure, a test is requested at session start and before each send while failed, and a test is requested every 30 s while the state is failed and the page is visible.
+**Validates: Requirements 34.46, 34.48, 34.49, 34.50, 34.51, 34.52, 34.53**
+### Property 60: Spatial context is bounded text without coordinates
+*For any* world state, the built Spatial_Context note is at most 1024 characters, names only the Pointed_Device and the registered devices with their on or off state, and contains no coordinate numbers, Surface names, Avatar fields, or secret values.
+**Validates: Requirements 34.54**
+### Property 61: Hermes is reached only through Ask Hermes
+*For any* recognised phrase, free-form text, greeting, or task phrase, the router sends a request to Hermes only for the Ask Hermes entry, a greeting plays one greeting-situation line and a wave and sends nothing to Hermes, and every other free-form text receives the Tier_1 fallback line.
+**Validates: Requirements 34.35, 34.57, 34.58, 34.60, 34.65**
+### Property 62: HUD tiles and thinking indicator
+*For any* HUD state, the tile set equals Status, Lights, Commands, Ask Hermes, and Close, and *for any* timeline of Hermes request starts, replies, failures, and cancels, the Thinking_Indicator is shown exactly while a request is pending and its rectangle does not overlap the Speech_Bubble or the Transcript_Bubble.
+**Validates: Requirements 34.55, 34.56, 34.61, 34.62, 34.63, 34.64**
 ## Open Items
 
 1. **Voice engine for the Voice_Script.** The requirement fixes the script but not the synthesiser. Options: macOS `say` plus `ffmpeg` (no key, quick, flat voice), a local neural engine such as Piper (better voice, extra setup), or a cloud service (best quality, key in dev `.env` only). A decision is needed before Step 6. Default proposal: `say` for the MVD, upgrade only after the MVD is complete.

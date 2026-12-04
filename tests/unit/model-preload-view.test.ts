@@ -32,4 +32,15 @@ describe('describeVoiceModel', () => {
     expect(view.text).toContain('You can still enter AR');
     expect(view.showRetry).toBe(true);
   });
+
+  it('gives the status row a short text and a dot tone for every state', () => {
+    const MB = 1024 * 1024;
+    expect(describeVoiceModel({ status: 'idle' }, 0)).toMatchObject({ short: 'Voice model: waiting', tone: 'idle' });
+    expect(describeVoiceModel({ status: 'downloading', loadedBytes: 10 * MB, totalBytes: 40 * MB }, 0)).toMatchObject({
+      short: 'Voice model: 25%',
+      tone: 'pending',
+    });
+    expect(describeVoiceModel({ status: 'ready', loadMs: 5 }, 0)).toMatchObject({ short: 'Voice model ready', tone: 'ok' });
+    expect(describeVoiceModel({ status: 'failed', message: 'x' }, 0)).toMatchObject({ short: 'Voice model: off', tone: 'error' });
+  });
 });

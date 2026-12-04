@@ -371,6 +371,8 @@ export class FakeHandSource implements HandSource {
       const state = ctx.hands[side];
       if (command === null || command === undefined) {
         state.tracked = false;
+        // An untracked hand never pinches (task 34.1, Requirement 34.1), whatever the last frame held.
+        state.pinching = false;
         this.built[side] = undefined;
         continue;
       }

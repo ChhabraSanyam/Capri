@@ -9,29 +9,28 @@
  * Low-confidence rule (Requirement 15.24): the recogniser can return several command fragments for
  * a short command (the spike heard "come here" as "turn on turn off"). Text that does not match a
  * template cleanly and holds two or more command fragments, or a lone `[unk]` token, gives
- * `{ type: 'repeat' }`, so no device action ever runs on it. "ask hermes" (task 33.9) is a command
- * fragment too, so "ask hermes turn off" is garble as well.
+ * `{ type: 'repeat' }`, so no device action ever runs on it. "ask hermes" (task 33.9) and the greetings
+ * (task 34.6) are command fragments too, so "ask hermes turn off" and "hello hello" are garble as well.
  */
 import {
   AVATAR_HEADS,
-  BUILTIN_PLACE_NAMES,
-  CHAT_PHRASES,
   COLOR_RGB,
   CONFIRM_PHRASES,
   DEICTIC_PHRASES,
   DEVICE_VERBS,
+  GREETING_PHRASES,
   HERMES_PROMPT_PHRASES,
   LOOK_AT_ME_PHRASE,
   MINUTE_UNITS,
   normalizeText,
+  SIT_ALIASES,
+  SIT_SURFACES,
   SPLIT_PARTICLES,
   SPLIT_VERB_WORDS,
-  TASK_PHRASES,
   UNK,
   WAKE_PHRASE,
   type DeviceVerb,
   type HermesPromptMode,
-  type TaskKind,
 } from './phrases.js';
 import { numberToWords } from '../devices/naming.js';
 
@@ -46,8 +45,6 @@ export type DeviceRef =
     }
   | { readonly kind: 'deictic' };
 
-export type AvatarTargetRef = DeviceRef | { readonly kind: 'place'; readonly name: string };
-
 export type Intent =
   | {
       readonly type: 'device';
@@ -57,13 +54,14 @@ export type Intent =
       readonly color?: string;
     }
   | { readonly type: 'avatar'; readonly ability: 'come_here' | 'go_away' | 'look_at_me' }
-  | { readonly type: 'avatar'; readonly ability: 'sit_on' | 'perch_on'; readonly surface: string }
-  | { readonly type: 'avatar'; readonly ability: 'look_at' | 'point_at'; readonly target: AvatarTargetRef }
+  /** `surface` is a listed surface (`table` or `couch`): "sit on the desk" gives `table` (Requirement 34.29). */
+  | { readonly type: 'avatar'; readonly ability: 'sit_on'; readonly surface: string }
+  | { readonly type: 'avatar'; readonly ability: 'point_at'; readonly target: DeviceRef }
   | { readonly type: 'avatar'; readonly ability: 'remember_place'; readonly name: string }
   | { readonly type: 'avatar'; readonly ability: 'set_timer'; readonly minutes: number }
   | { readonly type: 'confirm_pointed' }
-  | { readonly type: 'chat'; readonly phrase: string }
-  | { readonly type: 'task'; readonly kind: TaskKind; readonly text: string }
+  /** "hi", "hello", "hey capri": answered locally with a greeting line and a wave (Requirement 34.60). */
+  | { readonly type: 'greeting'; readonly phrase: string }
   /** "ask hermes": open the Ask Hermes prompt on the System_Keyboard (Requirement 33.57). */
   | { readonly type: 'hermes_prompt'; readonly mode: HermesPromptMode }
   /** The result was empty, `[unk]`, or a low-confidence hypothesis (Requirements 15.14, 15.24). */
@@ -77,8 +75,6 @@ export interface DeviceNameLookup {
 
 export interface ParseContext {
   readonly registry: DeviceNameLookup;
-  /** Remembered place names. The built-in place names are always known. */
-  readonly places?: readonly string[];
 }
 
 type Tokens = readonly string[];
@@ -108,9 +104,9 @@ const COMMAND_FRAGMENTS: readonly Tokens[] = [
   ...DEVICE_VERBS.map((e) => norm(e.head)),
   ...SPLIT_VERB_WORDS.map((w) => [w]),
   ...Object.values(AVATAR_HEADS).map((p) => norm(p)),
+  norm(LOOK_AT_ME_PHRASE),
   ...CONFIRM_PHRASES.map((p) => norm(p)),
-  ...CHAT_PHRASES.map((p) => norm(p)),
-  ...TASK_PHRASES.map((t) => norm(t.phrase)),
+  ...GREETING_PHRASES.map((p) => norm(p)),
   ...HERMES_PROMPT_PHRASES.map((p) => norm(p.phrase)),
 ].sort((a, b) => b.length - a.length);
 
@@ -162,11 +158,6 @@ function parseDeviceTarget(tokens: Tokens, ctx: ParseContext, strict = false): D
   return named;
 }
 
-function placeNames(ctx: ParseContext): ReadonlySet<string> {
-  const set = new Set<string>();
-  for (const name of [...BUILTIN_PLACE_NAMES, ...(ctx.places ?? [])]) set.add(norm(name).join(' '));
-  return set;
-}
 
 // ---------------------------------------------------------------------------------------------
 // Numbers
@@ -237,13 +228,18 @@ function parseDevice(tokens: Tokens, ctx: ParseContext): Intent | undefined {
   return undefined;
 }
 
-function parseLookOrPoint(ability: 'look_at' | 'point_at', rest: Tokens, ctx: ParseContext): Intent | undefined {
-  const place = rest.join(' ');
-  const device = parseDeviceTarget(rest, ctx, true);
-  if (device !== undefined) return { type: 'avatar', ability, target: device };
-  if (placeNames(ctx).has(place)) return { type: 'avatar', ability, target: { kind: 'place', name: place } };
-  const unknown = parseDeviceTarget(rest, ctx);
-  return unknown === undefined ? undefined : { type: 'avatar', ability, target: unknown };
+/** "point at that" and "point at the desk lamp": a deictic word or a device name, never a place. */
+function parsePoint(rest: Tokens, ctx: ParseContext): Intent | undefined {
+  const target = parseDeviceTarget(rest, ctx);
+  return target === undefined ? undefined : { type: 'avatar', ability: 'point_at', target };
+}
+
+/** The listed surface a spoken "sit on the ..." word means, or `undefined`. "desk" is "table". */
+function sitSurface(rest: Tokens): string | undefined {
+  if (rest.length !== 1) return undefined;
+  const word = rest[0]!;
+  const surface = SIT_ALIASES[word] ?? word;
+  return SIT_SURFACES.includes(surface) ? surface : undefined;
 }
 
 function parseTimer(rest: Tokens): Intent | undefined {
@@ -261,18 +257,13 @@ function parseAvatar(tokens: Tokens, ctx: ParseContext): Intent | undefined {
   if (sameTokens(tokens, norm(heads.go_away))) return { type: 'avatar', ability: 'go_away' };
   if (sameTokens(tokens, norm(LOOK_AT_ME_PHRASE))) return { type: 'avatar', ability: 'look_at_me' };
 
-  for (const ability of ['sit_on', 'perch_on'] as const) {
-    const head = norm(heads[ability]);
-    if (!startsWith(tokens, head)) continue;
-    const rest = tokens.slice(head.length);
-    return rest.length > 0 && countCommandFragments(rest) === 0
-      ? { type: 'avatar', ability, surface: rest.join(' ') }
-      : undefined;
+  const sit = norm(heads.sit_on);
+  if (startsWith(tokens, sit)) {
+    const surface = sitSurface(tokens.slice(sit.length));
+    return surface === undefined ? undefined : { type: 'avatar', ability: 'sit_on', surface };
   }
-  for (const ability of ['look_at', 'point_at'] as const) {
-    const head = norm(heads[ability]);
-    if (startsWith(tokens, head)) return parseLookOrPoint(ability, tokens.slice(head.length), ctx);
-  }
+  const point = norm(heads.point_at);
+  if (startsWith(tokens, point)) return parsePoint(tokens.slice(point.length), ctx);
   const remember = norm(heads.remember_place);
   if (startsWith(tokens, remember)) {
     const rest = tokens.slice(remember.length);
@@ -288,14 +279,11 @@ function parseAvatar(tokens: Tokens, ctx: ParseContext): Intent | undefined {
 function parseWholePhrase(tokens: Tokens): Intent | undefined {
   if (CONFIRM_PHRASES.some((p) => sameTokens(norm(p), tokens))) return { type: 'confirm_pointed' };
   const text = tokens.join(' ');
-  for (const task of TASK_PHRASES) {
-    if (sameTokens(norm(task.phrase), tokens)) return { type: 'task', kind: task.kind, text };
-  }
   for (const prompt of HERMES_PROMPT_PHRASES) {
     if (sameTokens(norm(prompt.phrase), tokens)) return { type: 'hermes_prompt', mode: prompt.mode };
   }
-  for (const phrase of CHAT_PHRASES) {
-    if (sameTokens(norm(phrase), tokens)) return { type: 'chat', phrase: text };
+  for (const phrase of GREETING_PHRASES) {
+    if (sameTokens(norm(phrase), tokens)) return { type: 'greeting', phrase: text };
   }
   return undefined;
 }
@@ -331,8 +319,7 @@ export function parseIntent(text: string, ctx: ParseContext): Intent {
  * gives the same intent back. `repeat` renders as `[unk]` and `unknown` as its own text.
  */
 export function renderIntent(intent: Intent): string {
-  const targetText = (target: AvatarTargetRef): string =>
-    target.kind === 'deictic' ? 'that' : target.kind === 'named' ? target.spoken : target.name;
+  const targetText = (target: DeviceRef): string => (target.kind === 'deictic' ? 'that' : target.spoken);
   switch (intent.type) {
     case 'device': {
       const entry = DEVICE_VERBS.find((e) => e.verb === intent.verb);
@@ -348,11 +335,9 @@ export function renderIntent(intent: Intent): string {
         case 'look_at_me':
           return LOOK_AT_ME_PHRASE;
         case 'sit_on':
-        case 'perch_on':
-          return `${AVATAR_HEADS[intent.ability]} ${intent.surface}`;
-        case 'look_at':
+          return `${AVATAR_HEADS.sit_on} ${intent.surface}`;
         case 'point_at':
-          return `${AVATAR_HEADS[intent.ability]} ${targetText(intent.target)}`;
+          return `${AVATAR_HEADS.point_at} ${targetText(intent.target)}`;
         case 'remember_place':
           return `${AVATAR_HEADS.remember_place} ${intent.name}`;
         case 'set_timer':
@@ -361,10 +346,8 @@ export function renderIntent(intent: Intent): string {
       return '';
     case 'confirm_pointed':
       return CONFIRM_PHRASES[0] ?? '';
-    case 'chat':
+    case 'greeting':
       return intent.phrase;
-    case 'task':
-      return intent.text;
     case 'hermes_prompt':
       return HERMES_PROMPT_PHRASES.find((p) => p.mode === intent.mode)?.phrase ?? '';
     case 'repeat':

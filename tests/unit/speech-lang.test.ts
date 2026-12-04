@@ -65,29 +65,52 @@ describe('buildGrammar', () => {
       'floor lamp',
       'lamp',
       'come here',
-      'sit on the desk',
-      'look at',
+      'sit on the table',
+      'sit on the couch',
       'point at',
       'remember this as',
       'set a timer for',
       'minutes',
       'go away',
       'reading nook',
-      'desk',
+      'window',
+      'hi',
+      'hello',
+      'hey',
       'hey capri',
-      'tell me a joke',
-      'run my evening routine',
+      'hi capri',
+      'hello capri',
       'ask hermes',
-      'perch on the table',
       'look at me',
     ]) {
       expect(grammar, phrase).toContain(phrase);
     }
+    // Task 34.4: no perch command, no "look at a place" command, and no grammar entry for the desk
+    // alias (the parser accepts it without adding a fragment, Requirement 34.29).
+    // Task 34.6: no chat phrase and no task phrase is listed (Hermes is reached only through Ask Hermes).
+    for (const gone of [
+      'perch on',
+      'perch on the table',
+      'look at',
+      'sit on the desk',
+      'shelf',
+      'tell me a joke',
+      'how are you',
+      'good morning',
+      'what can you do',
+      'run my evening routine',
+      'watch the door',
+      'research it and tell me when done',
+    ]) {
+      expect(grammar, gone).not.toContain(gone);
+    }
     // Property 14 for the task 33.9 phrases: also in the whole-utterance grammar, and in the lexicon.
     const utterances = buildGrammar(input, 'utterances');
-    for (const phrase of ['ask hermes', 'perch on the table', 'look at me']) expect(utterances, phrase).toContain(phrase);
+    for (const phrase of ['ask hermes', 'sit on the couch', 'look at me', 'hello capri']) expect(utterances, phrase).toContain(phrase);
+    expect(utterances).not.toContain('perch on the table');
+    expect(utterances).not.toContain('look at that');
     const withLexicon = buildGrammar({ ...input, lexicon: FALLBACK_LEXICON }, 'fragments');
-    for (const phrase of ['ask hermes', 'perch on the table', 'look at me']) expect(withLexicon, phrase).toContain(phrase);
+    for (const phrase of ['ask hermes', 'sit on the table', 'look at me']) expect(withLexicon, phrase).toContain(phrase);
     for (const color of COLOR_NAMES) expect(grammar).toContain(color);
   });
 
@@ -113,7 +136,7 @@ describe('buildGrammar', () => {
   });
 
   it('every whole utterance parses to a non-repeat, non-unknown intent', () => {
-    const ctx = { registry, places: ['reading nook'] };
+    const ctx = { registry };
     for (const phrase of buildGrammar(input, 'utterances')) {
       if (phrase === '[unk]') continue;
       const intent = parseIntent(phrase, ctx);
@@ -134,7 +157,7 @@ describe('buildGrammar', () => {
 
 describe('parseIntent', () => {
   const registry = makeRegistry('desk lamp', 'floor lamp', 'strip');
-  const ctx = { registry, places: ['reading nook'] };
+  const ctx = { registry };
   const ids = (name: string): string[] => registry.all().filter((d) => d.name === name).map((d) => d.id);
 
   it('parses light verbs with deictic, implicit, and named targets', () => {
@@ -188,24 +211,33 @@ describe('parseIntent', () => {
   it('parses avatar abilities', () => {
     expect(parseIntent('come here', ctx)).toEqual({ type: 'avatar', ability: 'come_here' });
     expect(parseIntent('go away', ctx)).toEqual({ type: 'avatar', ability: 'go_away' });
-    expect(parseIntent('sit on the desk', ctx)).toEqual({ type: 'avatar', ability: 'sit_on', surface: 'desk' });
-    expect(parseIntent('look at that', ctx)).toEqual({
+    expect(parseIntent('sit on the table', ctx)).toEqual({ type: 'avatar', ability: 'sit_on', surface: 'table' });
+    expect(parseIntent('sit on the couch', ctx)).toEqual({ type: 'avatar', ability: 'sit_on', surface: 'couch' });
+    expect(parseIntent('point at that', ctx)).toEqual({
       type: 'avatar',
-      ability: 'look_at',
+      ability: 'point_at',
       target: { kind: 'deictic' },
     });
     expect(parseIntent('point at the strip', ctx)).toMatchObject({ ability: 'point_at', target: { kind: 'named' } });
-    expect(parseIntent('look at the shelf', ctx)).toEqual({
-      type: 'avatar',
-      ability: 'look_at',
-      target: { kind: 'place', name: 'shelf' },
-    });
-    expect(parseIntent('point at reading nook', ctx)).toMatchObject({ target: { kind: 'place', name: 'reading nook' } });
     expect(parseIntent('remember this as shelf', ctx)).toEqual({
       type: 'avatar',
       ability: 'remember_place',
       name: 'shelf',
     });
+  });
+  it('accepts "sit on the desk" as the table intent and drops perch, look-at-a-place, and other sit words (task 34.4)', () => {
+    // Requirement 34.29: the alias gives the same intent as "sit on the table", so one command.
+    expect(parseIntent('sit on the desk', ctx)).toEqual(parseIntent('sit on the table', ctx));
+    expect(processText('sit on the desk', ctx).action).toEqual(processText('sit on the table', ctx).action);
+    // Requirement 34.31: no perch command. Requirement 34.33: nothing outside the command set.
+    for (const text of ['perch on the table', 'perch on the desk', 'look at that', 'look at the shelf']) {
+      expect(parseIntent(text, ctx).type, text).not.toBe('avatar');
+    }
+    // "point at" takes a light, never a place: a place name is an unknown device.
+    expect(processText('point at reading nook', ctx).action).toMatchObject({ type: 'unsupported', reason: 'unknown_device' });
+    for (const text of ['sit on the floor', 'sit on the bed', 'sit on']) {
+      expect(parseIntent(text, ctx), text).toEqual({ type: 'unknown', text: text.replace(/ the/, '') });
+    }
   });
 
   it('parses timers, including one minute in either form and digits', () => {
@@ -217,25 +249,32 @@ describe('parseIntent', () => {
     expect(parseIntent('set a timer for lots', ctx).type).toBe('unknown');
   });
 
-  it('parses confirm, chat, task phrases, and strips the wake phrase before a command', () => {
+  it('parses confirm and the greetings, and strips the wake phrase before a command', () => {
     expect(parseIntent('that one', ctx)).toEqual({ type: 'confirm_pointed' });
-    expect(parseIntent('Hello', ctx)).toEqual({ type: 'chat', phrase: 'hello' });
-    expect(parseIntent('hey capri', ctx)).toEqual({ type: 'chat', phrase: 'hey capri' });
-    expect(parseIntent('run my evening routine', ctx)).toMatchObject({ type: 'task', kind: 'routine' });
+    expect(parseIntent('Hello', ctx)).toEqual({ type: 'greeting', phrase: 'hello' });
+    expect(parseIntent('hey capri', ctx)).toEqual({ type: 'greeting', phrase: 'hey capri' });
+    for (const phrase of ['hi', 'hello', 'hey', 'hey capri', 'hi capri', 'hello capri']) {
+      expect(parseIntent(phrase, ctx), phrase).toEqual({ type: 'greeting', phrase });
+      expect(processText(phrase, { registry }).action, phrase).toEqual({ type: 'resolved', command: { kind: 'greeting' } });
+    }
     expect(parseIntent('hey capri turn off that', ctx)).toMatchObject({ type: 'device', verb: 'turn_off' });
   });
-
-  it('parses "ask hermes", "perch on the table", and "look at me" (task 33.9)', () => {
+  it('no longer parses chat or task phrases: they are unknown text (task 34.6)', () => {
+    for (const text of ['run my evening routine', 'watch the door', 'research it and tell me when done', 'tell me a joke', 'how are you', 'good morning', 'what can you do']) {
+      expect(parseIntent(text, ctx).type, text).toBe('unknown');
+    }
+  });
+  it('keeps the low-confidence rule for greetings mixed with another command', () => {
+    for (const text of ['hello hello', 'hello come here', 'turn on hello', 'hi ask hermes', '[unk] hello']) {
+      expect(parseIntent(text, ctx), text).toEqual({ type: 'repeat' });
+    }
+  });
+  it('parses "ask hermes" and "look at me" (task 33.9)', () => {
     expect(parseIntent('ask hermes', ctx)).toEqual({ type: 'hermes_prompt', mode: 'ask' });
     expect(parseIntent('Ask Hermes.', ctx)).toEqual({ type: 'hermes_prompt', mode: 'ask' });
     expect(parseIntent('hey capri ask hermes', ctx)).toEqual({ type: 'hermes_prompt', mode: 'ask' });
-    expect(parseIntent('perch on the table', ctx)).toEqual({ type: 'avatar', ability: 'perch_on', surface: 'table' });
     expect(parseIntent('look at me', ctx)).toEqual({ type: 'avatar', ability: 'look_at_me' });
     expect(processText('ask hermes', ctx).action).toEqual({ type: 'resolved', command: { kind: 'hermes_prompt', mode: 'ask' } });
-    expect(processText('perch on the table', ctx).action).toEqual({
-      type: 'resolved',
-      command: { kind: 'navigate', request: { type: 'perch', surface: 'table' } },
-    });
     expect(processText('look at me', ctx).action).toEqual({ type: 'resolved', command: { kind: 'look_user' } });
   });
 
@@ -258,16 +297,15 @@ describe('parseIntent', () => {
       'set to green that',
       'dim strip',
       'sit on the table',
-      'look at the shelf',
+      'sit on the couch',
       'point at that',
       'remember this as reading nook',
       'set a timer for seven minutes',
       'set a timer for one minute',
       'come here',
       'that one',
-      'tell me a joke',
+      'hello capri',
       'ask hermes',
-      'perch on the table',
       'look at me',
     ]) {
       const intent = parseIntent(text, ctx);
@@ -349,6 +387,13 @@ describe('low-confidence rule (Requirement 15.24)', () => {
     'that one turn on',
     'dim brighten',
     'turn on that one that one',
+    // Task 34.4: the trimmed avatar commands still count as fragments, so a multi-word hypothesis for a
+    // short command never acts.
+    'sit on the table come here',
+    'look at me come here',
+    'come here sit on the couch',
+    'point at that sit on the table',
+    'go away look at me',
   ])('"%s" asks the user to repeat and never acts', (text) => {
     expect(parseIntent(text, ctx)).toEqual({ type: 'repeat' });
     expect(processText(text, ctx).action).toEqual({ type: 'repeat' });
@@ -411,7 +456,7 @@ describe('resolve', () => {
       expect(out.action).toEqual({ type: 'clarify', reason: 'no_pointed', candidates: [], intent: out.intent });
     }
     expect(processText('that one', { registry }).action).toMatchObject({ type: 'clarify', reason: 'no_pointed' });
-    expect(processText('look at that', { registry }).action).toMatchObject({ type: 'clarify', reason: 'no_pointed' });
+    expect(processText('point at that', { registry }).action).toMatchObject({ type: 'clarify', reason: 'no_pointed' });
   });
 
   it('confirms the pointed device for "that one"', () => {
@@ -446,7 +491,7 @@ describe('resolve', () => {
   });
 
   it('resolves avatar abilities', () => {
-    const ctx = { registry, pointed: desk!.id, places: ['reading nook'] };
+    const ctx = { registry, pointed: desk!.id };
     expect(processText('come here', ctx).action).toEqual({
       type: 'resolved',
       command: { kind: 'navigate', request: { type: 'come_here' } },
@@ -454,24 +499,22 @@ describe('resolve', () => {
     expect(processText('sit on the couch', ctx).action).toMatchObject({
       command: { request: { type: 'sit_on', surface: 'couch' } },
     });
-    expect(processText('look at that', ctx).action).toMatchObject({
-      command: { kind: 'look_at', target: { kind: 'device', device: desk } },
+    expect(processText('sit on the desk', ctx).action).toMatchObject({
+      command: { request: { type: 'sit_on', surface: 'table' } },
     });
-    expect(processText('point at reading nook', ctx).action).toMatchObject({
-      command: { kind: 'point_at', target: { kind: 'place', name: 'reading nook' } },
+    expect(processText('point at that', ctx).action).toMatchObject({
+      command: { kind: 'point_at', target: { kind: 'device', device: desk } },
     });
     expect(processText('set a timer for ten minutes', ctx).action).toEqual({
       type: 'resolved',
       command: { kind: 'set_timer', minutes: 10 },
     });
-    expect(processText('run my evening routine', ctx).action).toMatchObject({
-      command: { kind: 'task', taskKind: 'routine' },
-    });
+    expect(processText('hello', ctx).action).toEqual({ type: 'resolved', command: { kind: 'greeting' } });
   });
 
   it('resolve is total over every parsed intent kind', () => {
     const ctx = { registry };
-    for (const intent of [{ type: 'repeat' }, { type: 'unknown', text: 'x' }, { type: 'chat', phrase: 'hello' }] as const) {
+    for (const intent of [{ type: 'repeat' }, { type: 'unknown', text: 'x' }, { type: 'greeting', phrase: 'hello' }] as const) {
       expect(resolve(intent, ctx).type).toMatch(/resolved|repeat|unsupported/);
     }
   });
@@ -520,10 +563,10 @@ describe('System_Keyboard, Commands_Tile, and speech parity (Requirements 15.12,
     expect(processText('turn that on', { registry }).action).toMatchObject({ type: 'clarify', reason: 'no_pointed' });
   });
 
-  it('typed free-form names and chat work through the same path', () => {
+  it('typed place names work through the same path, and free text is not a command', () => {
     expect(processText('remember this as my reading nook', ctx).action).toMatchObject({
       command: { kind: 'remember_place', name: 'my reading nook' },
     });
-    expect(processText('tell me a joke', ctx).action).toMatchObject({ command: { kind: 'chat' } });
+    expect(processText('tell me a joke', ctx).action).toMatchObject({ type: 'unsupported', reason: 'unrecognised' });
   });
 });

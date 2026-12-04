@@ -122,6 +122,7 @@ export function createMicStep(options: MicStepOptions): MicStep {
 
   const render = (): void => {
     status.textContent = describeMicState(currentState);
+    status.dataset.state = currentState;
     const base = micHint(currentState);
     hint.textContent = failure === '' ? base : `${failure} ${base}`.trim();
     hint.hidden = hint.textContent === '';

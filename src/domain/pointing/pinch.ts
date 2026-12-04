@@ -6,7 +6,8 @@
  * flicker the edge events.
  *
  * - `PinchDetector`: one hand. `update` returns `'start'` or `'end'` only on the frame the state
- *   changes. A hand that stops being tracked while pinched ends the pinch.
+ *   changes. A hand that stops being tracked (or whose joints are not plausible) while pinched ends
+ *   the pinch, an untracked hand never pinches, and a pinch needs 2 consecutive tracked frames.
  * - `PinchTracker`: both hands. Keeps `HandState.pinching` current and emits `pinchStart` and
  *   `pinchEnd` per hand to subscribers. The dominant hand's `pinchStart` confirms the pointed device
  *   (13.7). The non-dominant hand's `pinchStart` starts push-to-talk (15.6); the app decides which
@@ -15,6 +16,7 @@
  * Frames with no edge allocate nothing. No Three.js, no IWSDK, no `gamepad`.
  */
 import { CORE_JOINT, JOINT_FLOATS, PINCH } from '../../config/constants.js';
+import { isPlausibleHand } from './hand-plausible.js';
 
 export type HandSide = 'left' | 'right';
 
@@ -28,9 +30,24 @@ export function pinchDistance(joints: ArrayLike<number>): number {
   return Math.hypot(joints[a] - joints[b], joints[a + 1] - joints[b + 1], joints[a + 2] - joints[b + 2]);
 }
 
-/** Per-hand pinch state with hysteresis. Create one per hand. */
+/**
+ * Per-hand pinch state with hysteresis. Create one per hand.
+ *
+ * Task 34.1 (Requirements 34.1, 34.2, 34.4, 34.5):
+ * - A hand that is untracked, or whose joints are not plausible (`isPlausibleHand`: all zero, NaN,
+ *   identical), never pinches, and a pinch in progress ends on that frame.
+ * - A pinch starts only after the fingers stay below `PINCH.onBelowM` for `PINCH.minTrackedFrames`
+ *   consecutive tracked frames.
+ * - After tracking was lost the detector is not armed. It arms on the first tracked frame whose
+ *   fingers are not below `PINCH.onBelowM`, so fingers that are still close when tracking returns
+ *   are not a new pinch.
+ */
 export class PinchDetector {
   private pinched = false;
+  /** Consecutive tracked frames below the on threshold while not yet pinched. */
+  private closedFrames = 0;
+  /** False from tracking loss until the fingers have been seen apart. */
+  private armed = false;
 
   get isPinching(): boolean {
     return this.pinched;
@@ -38,28 +55,40 @@ export class PinchDetector {
 
   /**
    * Feed one frame. Returns `'start'` on the frame the pinch begins and `'end'` on the frame it
-   * ends. A `NaN` distance (a missing joint) leaves the state unchanged.
+   * ends.
    */
   update(tracked: boolean, joints: ArrayLike<number>): PinchEdge {
-    if (!tracked) {
+    if (!tracked || !isPlausibleHand(joints)) {
+      this.closedFrames = 0;
+      this.armed = false;
       if (!this.pinched) return undefined;
       this.pinched = false;
       return 'end';
     }
     const d = pinchDistance(joints);
-    if (!this.pinched && d < PINCH.onBelowM) {
-      this.pinched = true;
-      return 'start';
-    }
-    if (this.pinched && d > PINCH.offAboveM) {
+    if (this.pinched) {
+      if (d <= PINCH.offAboveM) return undefined;
       this.pinched = false;
+      this.armed = true;
       return 'end';
     }
-    return undefined;
+    if (d >= PINCH.onBelowM) {
+      this.closedFrames = 0;
+      this.armed = true;
+      return undefined;
+    }
+    if (!this.armed) return undefined;
+    this.closedFrames += 1;
+    if (this.closedFrames < PINCH.minTrackedFrames) return undefined;
+    this.closedFrames = 0;
+    this.pinched = true;
+    return 'start';
   }
 
   reset(): void {
     this.pinched = false;
+    this.closedFrames = 0;
+    this.armed = false;
   }
 }
 
@@ -125,7 +154,8 @@ export class PinchTracker {
     const detector = this.detectors[side];
     const edge = detector.update(hand.tracked, hand.joints);
     this.edges[side] = edge;
-    hand.pinching = detector.isPinching;
+    // An untracked hand never reports pinching, whatever the detector holds (Requirement 34.1).
+    hand.pinching = hand.tracked && detector.isPinching;
     if (edge === undefined) return;
     const type: PinchEventType = edge === 'start' ? 'pinchStart' : 'pinchEnd';
     // Iterate a copy (edges are rare) so a listener that unsubscribes itself does not skip another.

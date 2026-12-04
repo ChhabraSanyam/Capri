@@ -2,7 +2,7 @@
  * HUD_Menu panel (tasks 33.8 and 33.9, Requirements 33.40 to 33.46, 33.49 to 33.58): draws
  * `public/ui/hud-menu.uikitml`. What the menu does lives in `app/hud-wiring.ts` and
  * `domain/hud/hud-model.ts`; this class binds UIKit elements, shows the content block of the current
- * tile, and draws the status chips, the lights list, the Commands page, and the text-entry tiles.
+ * tile, and draws the status chips, the lights list, the Commands page, and the Ask Hermes tile.
  *
  * Input: only the own hand path (`PanelPressDetector` in the wiring, with the stricter `tap` poke and
  * the pinch dwell of task 33.9) presses the menu. It reads `layout`, which matches the UIKitML file.
@@ -25,15 +25,14 @@ import {
   commandRowText,
   HUD_CMD_NEXT_ID,
   HUD_CMD_PREV_ID,
-  HUD_CMD_TYPE_ID,
   HUD_RETEACH_ID,
   HUD_TILE_BUTTONS,
   hudHint,
   hudLayout,
-  hudTextTilesView,
+  hudAskTileView,
   hudTileCellId,
   type CommandsPage,
-  type HudTextTilesView,
+  type HudAskTileView,
   type LightsView,
 } from '../../domain/hud/hud-view.js';
 import type { PanelLayout } from '../../domain/panel-layout.js';
@@ -61,9 +60,6 @@ const ROW_TAPPABLE_COLOR = '#a9d8ff';
 const ROW_SAY_ONLY_COLOR = '#c9ccd3';
 const PAGE_ENABLED_TEXT = '#1c1d20';
 const PAGE_DISABLED_TEXT = '#8a8d94';
-/** The Hermes tiles' label size: normal, and smaller for the two-line setup hint. */
-const TILE_LABEL_PX = 16;
-const TILE_HINT_PX = 13;
 
 const BLOCKS: Readonly<Record<HudTile, string>> = {
   status: 'hud-status',
@@ -81,8 +77,8 @@ export class HudMenu extends UiPanel {
   private drawnTile: HudTile | undefined;
   private commands: CommandsPage | undefined;
   private drawnCommands: CommandsPage | undefined;
-  private textTiles: HudTextTilesView = hudTextTilesView(true, false);
-  private drawnTextTiles: HudTextTilesView | undefined;
+  private askTile: HudAskTileView = hudAskTileView(true, false);
+  private drawnAskTile: HudAskTileView | undefined;
   private drawnHint = '';
   private currentLayout: PanelLayout;
 
@@ -105,8 +101,8 @@ export class HudMenu extends UiPanel {
     return this.commands;
   }
 
-  get textTilesView(): HudTextTilesView {
-    return this.textTiles;
+  get askTileView(): HudAskTileView {
+    return this.askTile;
   }
 
   /** Rectangle for `isAimedAtUi` at the last pose, whether or not it is shown. Allocates. */
@@ -142,11 +138,14 @@ export class HudMenu extends UiPanel {
     this.relayout();
   }
 
-  /** Text entry available, Hermes connected (Requirements 33.54, 33.58). Redraws on a change. */
-  setTextTiles(textEntry: boolean, hermesConnected: boolean): void {
-    const t = this.textTiles;
-    if (t.visible === textEntry && t.hermesConnected === hermesConnected) return;
-    this.textTiles = hudTextTilesView(textEntry, hermesConnected);
+  /**
+   * Text entry available, Hermes connected, a request pending (Requirements 33.54, 34.59, 34.63).
+   * Redraws on a change.
+   */
+  setAskTile(textEntry: boolean, hermesConnected: boolean, pending: boolean): void {
+    const t = this.askTile;
+    if (t.visible === (textEntry || pending) && t.hermesConnected === hermesConnected && t.pending === pending) return;
+    this.askTile = hudAskTileView(textEntry, hermesConnected, pending);
     this.relayout();
   }
 
@@ -155,7 +154,7 @@ export class HudMenu extends UiPanel {
     this.drawnChips = -2;
     this.drawnLights = undefined;
     this.drawnCommands = undefined;
-    this.drawnTextTiles = undefined;
+    this.drawnAskTile = undefined;
     this.drawnHint = '';
     this.render();
   }
@@ -163,7 +162,7 @@ export class HudMenu extends UiPanel {
   private buildLayout(): PanelLayout {
     return hudLayout(this.tile, {
       hasLights: this.lights?.reteachVisible ?? false,
-      textEntry: this.textTiles.visible,
+      textEntry: this.askTile.visible,
       ...(this.commands === undefined ? {} : { commands: this.commands }),
     });
   }
@@ -214,16 +213,13 @@ export class HudMenu extends UiPanel {
       }
       document.requireElementById(HUD_RETEACH_ID).setProperties({ display: lights.reteachVisible ? 'flex' : 'none' });
     }
-    const text = this.textTiles;
-    if (text !== this.drawnTextTiles) {
-      this.drawnTextTiles = text;
-      document.requireElementById('hud-text-tiles').setProperties({ display: text.visible ? 'flex' : 'none' });
-      document.requireElementById('hud-text-note').setProperties({ display: text.visible ? 'none' : 'flex' });
-      this.text(document, 'hud-text-note-label').setProperties({ text: text.note });
-      const size = text.hermesConnected ? TILE_LABEL_PX : TILE_HINT_PX;
-      this.text(document, 'hud-tile-ask-label').setProperties({ text: text.askLabel, fontSize: size });
-      this.text(document, 'hud-tile-task-label').setProperties({ text: text.taskLabel, fontSize: size });
-      document.requireElementById(HUD_CMD_TYPE_ID).setProperties({ display: text.visible ? 'flex' : 'none' });
+    const ask = this.askTile;
+    if (ask !== this.drawnAskTile) {
+      this.drawnAskTile = ask;
+      document.requireElementById('hud-text-tiles').setProperties({ display: ask.visible ? 'flex' : 'none' });
+      document.requireElementById('hud-text-note').setProperties({ display: ask.visible ? 'none' : 'flex' });
+      this.text(document, 'hud-text-note-label').setProperties({ text: ask.note });
+      this.text(document, 'hud-tile-ask-label').setProperties({ text: ask.label });
     }
     const page = this.commands;
     if (page !== undefined && page !== this.drawnCommands) {

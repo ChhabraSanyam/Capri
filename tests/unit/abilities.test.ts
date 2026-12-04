@@ -95,6 +95,34 @@ describe('planNavigation', () => {
     });
   });
 
+  it('keeps choosing the real table as table-labelled planes that cannot hold her are added (task 34.4)', () => {
+    // The headset adds planes over time. Each one is nearer and larger than the table and is labelled
+    // "table" or "desk", but is vertical or faces down, so no seat can be built on it.
+    const side = surface('table', { id: 'side', center: vec3(0.2, 0.9, -0.5), normal: vec3(1, 0, 0), halfExtents: { x: 0, z: 1.5 } });
+    const under = surface('desk', { id: 'under', center: vec3(0, 0.8, -0.3), normal: vec3(0, -1, 0) });
+    for (const surfaces of [[FLOOR, TABLE], [FLOOR, side, TABLE], [FLOOR, side, under, TABLE], [under, TABLE, side, FLOOR]]) {
+      for (const name of ['table', 'desk', 'the table']) {
+        const p = go(planNavigation({ type: 'sit_on', surface: name }, { head: HEAD, surfaces }));
+        expect(p.purpose).toBe('sit');
+        expect(p.surfaceId).toBe(TABLE.id);
+      }
+    }
+    // With only such planes, she says no table was found instead of "I can't stand on it" (Requirement 34.27).
+    expect(planNavigation({ type: 'sit_on', surface: 'table' }, { head: HEAD, surfaces: [FLOOR, side, under] })).toEqual({
+      kind: 'missing',
+      surface: 'table',
+      reason: 'not_found',
+    });
+  });
+  it('sits on the couch only when it resolves as its own surface', () => {
+    const couch = surface('couch', { id: 'couch', center: vec3(-1, 0.45, 0.5), halfExtents: { x: 0.4, z: 0.9 }, topY: 0.45 });
+    const p = go(planNavigation({ type: 'sit_on', surface: 'couch' }, { head: HEAD, surfaces: [FLOOR, TABLE, couch] }));
+    expect(p.surfaceId).toBe('couch');
+    expect(planNavigation({ type: 'sit_on', surface: 'couch' }, { head: HEAD, surfaces: [FLOOR, TABLE] })).toMatchObject({
+      kind: 'missing',
+      reason: 'not_found',
+    });
+  });
   it('sends a move to the floor to the idle home on that floor, not under the user', () => {
     const p = go(planNavigation({ type: 'move_to', surface: 'floor' }, ctx));
     expect(p.purpose).toBe('float');
@@ -131,14 +159,19 @@ describe('planNavigation', () => {
       const p = go(planNavigation(request, room));
       expect(p.destination.z).toBeGreaterThan(-0.8 + 0.15 - 1e-9);
     }
-    // A table behind the wall: she does not sit there; she floats in front of the wall and points.
-    const behind = surface('table', { center: vec3(0, 0.75, -1.5) });
-    const sit = go(planNavigation({ type: 'sit_on', surface: 'table' }, { head: HEAD, surfaces: [FLOOR, wall, behind] }));
-    expect(sit.purpose).toBe('float');
-    expect(sit.destination.z).toBeGreaterThan(-0.8 + 0.15 - 1e-9);
-    expect(sit.pointAt).toBeDefined();
+    // A table behind the wall fails the room check, so she does not sit there and says no table was
+    // found (Requirement 34.27). A table in front of the wall that passes wins even when it is farther.
+    const behind = surface('table', { id: 'behind', center: vec3(0, 0.75, -1.5) });
+    expect(planNavigation({ type: 'sit_on', surface: 'table' }, { head: HEAD, surfaces: [FLOOR, wall, behind] })).toEqual({
+      kind: 'missing',
+      surface: 'table',
+      reason: 'not_found',
+    });
+    const front = surface('table', { id: 'front', center: vec3(0.4, 0.75, 1.2) });
+    const sit = go(planNavigation({ type: 'sit_on', surface: 'table' }, { head: HEAD, surfaces: [FLOOR, wall, behind, front] }));
+    expect(sit.purpose).toBe('sit');
+    expect(sit.surfaceId).toBe('front');
   });
-
   it('go_away goes 2.5 m out, floating when there is no floor', () => {
     const p = go(planNavigation({ type: 'go_away' }, { head: HEAD, surfaces: [] }));
     expect(p.purpose).toBe('away');

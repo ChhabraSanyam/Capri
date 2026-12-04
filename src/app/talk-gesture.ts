@@ -15,6 +15,11 @@
  *   (task 32.2). This hold-pinch is the only push-to-talk gesture (Requirement 33.23).
  * The matching release of an ignored pinch is ignored too.
  *
+ * Tracking (task 34.1, Requirements 34.1 to 34.5): an untracked hand has no pinch. Losing tracking
+ * while the talk pinch is held returns `'cancel'` on that frame. A start needs one tracked frame
+ * without a pinch first (the gesture is "armed"), so regaining tracking with the fingers still
+ * close does not start talking.
+ *
  * Frames without a pinch edge allocate nothing. An edge builds one ray and the panel rectangles.
  */
 import { POINTING } from '../config/constants.js';
@@ -24,7 +29,7 @@ import { RayHistory } from '../domain/pointing/ray-history.js';
 import { isAimedAtUi, type UiAimTargets } from '../domain/pointing/ui-aim.js';
 import type { FrameContext } from './frame-context.js';
 
-export type TalkEdge = 'start' | 'end' | undefined;
+export type TalkEdge = 'start' | 'end' | 'cancel' | undefined;
 
 export class TalkGesture {
   private side: HandSide | undefined;
@@ -33,10 +38,16 @@ export class TalkGesture {
   private readonly history = new RayHistory();
   private wasPinching = false;
   private claimed = false;
+  /**
+   * False from the start, a reset, or a tracking loss until one tracked frame without a pinch. A
+   * start needs it, so a hand that returns with closed fingers does not start talking.
+   */
+  private armed = false;
 
   /**
-   * Feed one frame. Returns `'start'` on the pinch that begins talking and `'end'` when that same
-   * pinch is released. `nonDominant` is the hand that talks.
+   * Feed one frame. Returns `'start'` on the pinch that begins talking, `'end'` when that same
+   * pinch is released, and `'cancel'` when the hand loses tracking while the pinch is held (the
+   * caller drops the utterance). `nonDominant` is the hand that talks.
    */
   update(frame: FrameContext, nonDominant: HandSide, canTalk: boolean, getUiAim: () => UiAimTargets): TalkEdge {
     if (!frame.inSession) {
@@ -56,9 +67,19 @@ export class TalkGesture {
     this.ray.update(hand.tracked, hand.joints);
     this.history.record(frame.time, this.ray.ray);
 
+    if (!hand.tracked) {
+      // Tracking lost (task 34.1, Requirements 34.1, 34.3): no pinch exists, whatever `pinching` says.
+      // A talk in progress is cancelled on this frame, and the next start waits for an open hand.
+      const held = this.claimed;
+      this.claimed = false;
+      this.wasPinching = false;
+      this.armed = false;
+      return held ? 'cancel' : undefined;
+    }
     const pinching = hand.pinching;
     if (pinching && !this.wasPinching) {
-      if (canTalk && !this.aimedAtUi(frame.time, getUiAim)) {
+      // Fingers that are still closed when tracking returns are not a new pinch (Requirement 34.4).
+      if (this.armed && canTalk && !this.aimedAtUi(frame.time, getUiAim)) {
         this.claimed = true;
         edge = 'start';
       }
@@ -66,6 +87,7 @@ export class TalkGesture {
       this.claimed = false;
       edge = 'end';
     }
+    if (!pinching) this.armed = true;
     this.wasPinching = pinching;
     return edge;
   }
@@ -75,6 +97,7 @@ export class TalkGesture {
     this.history.clear();
     this.wasPinching = false;
     this.claimed = false;
+    this.armed = false;
     this.side = undefined;
   }
 

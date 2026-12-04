@@ -15,12 +15,12 @@ import {
   commandRowSlotOfCell,
   commandRowText,
   commandsPage,
+  HERMES_CANCEL_LABEL,
   HERMES_SETUP_HINT,
   HUD_CMD_NEXT_ID,
   HUD_CMD_PREV_ID,
-  HUD_CMD_TYPE_ID,
   hudHint,
-  hudTextTilesView,
+  hudAskTileView,
   hudTileCellId,
   hudTileOfCell,
   TEXT_ENTRY_UNAVAILABLE,
@@ -74,7 +74,7 @@ const ALL_TAPPABLE: CommandsPage = {
 const BAR_IDS = [...COMMAND_GROUPS.map((g) => commandGroupCellId(g)), HUD_CMD_PREV_ID, HUD_CMD_NEXT_ID];
 const ROW_IDS = Array.from({ length: HUD_MENU.commandRowsPerPage }, (_, i) => commandRowCellId(i));
 
-describe('hudLayout (Requirements 33.44, 33.49, 33.54)', () => {
+describe('hudLayout (Requirements 33.49, 33.54, 34.55, 34.56)', () => {
   const tiles = HUD_TILE_BUTTONS.map((t) => hudTileCellId(t.id));
   const noText = tiles.filter((id) => id !== 'hud-tile-ask' && id !== 'hud-tile-task');
 
@@ -84,17 +84,16 @@ describe('hudLayout (Requirements 33.44, 33.49, 33.54)', () => {
       'Lights',
       'Commands',
       'Ask Hermes',
-      'Give Hermes a task',
       'Close',
     ]);
+    expect(HUD_TILE_BUTTONS.map((t) => t.id)).toEqual(['status', 'lights', 'commands', 'ask', 'close']);
     expect(hudLayout('status').cells.map((c) => c.id)).toEqual(tiles);
     expect(hudLayout('lights', { hasLights: true }).cells.map((c) => c.id)).toEqual([...tiles, HUD_TEACH_ID, HUD_RETEACH_ID]);
     expect(hudLayout('lights', { hasLights: false }).cells.map((c) => c.id)).toEqual([...tiles, HUD_TEACH_ID]);
     expect(hudLayout('commands', { commands: ALL_TAPPABLE }).cells.map((c) => c.id)).toEqual([
       ...tiles,
       ...BAR_IDS,
-      HUD_CMD_TYPE_ID,
-      ...ROW_IDS,
+          ...ROW_IDS,
     ]);
     for (const layout of [hudLayout('status'), hudLayout('lights'), hudLayout('commands', { commands: ALL_TAPPABLE })]) {
       checkLayout(layout);
@@ -105,12 +104,28 @@ describe('hudLayout (Requirements 33.44, 33.49, 33.54)', () => {
     const lights = commandsPage(CATALOG, 'lights', 1);
     const ids = hudLayout('commands', { commands: lights }).cells.map((c) => c.id);
     lights.rows.forEach((row, i) => expect(ids.includes(commandRowCellId(i)), row.id).toBe(row.runText !== undefined));
-    const hermes = commandsPage(CATALOG, 'hermes', 1);
-    expect(hermes.rows.every((r) => r.runText === undefined)).toBe(true);
-    expect(hudLayout('commands', { commands: hermes }).cells.map((c) => c.id)).not.toContain(commandRowCellId(0));
+    // Lights page 2 holds "turn on by name", "turn off by name" and "pick a light": none runs on a tap.
+    expect(lights.rows.some((r) => r.runText === undefined)).toBe(true);
   });
-
-  it('drops the text-entry tiles and Type without the system keyboard', () => {
+  it('has no Type button and no Hermes tab (Requirement 34.56)', () => {
+    const ids = hudLayout('commands', { commands: ALL_TAPPABLE }).cells.map((c) => c.id);
+    expect(ids).not.toContain('hud-cmd-type');
+    expect(ids).not.toContain('hud-cmd-group-hermes');
+    expect(hudXml).not.toContain('hud-cmd-type');
+    expect(hudXml).not.toContain('hud-tile-task');
+    expect(hudXml).not.toMatch(/Give Hermes a task/u);
+  });
+  it('makes Ask Hermes two tiles wide in the second row, beside Close', () => {
+    const cells = hudLayout('status').cells;
+    const ask = cells.find((c) => c.id === 'hud-tile-ask')!;
+    const close = cells.find((c) => c.id === 'hud-tile-close')!;
+    const status = cells.find((c) => c.id === 'hud-tile-status')!;
+    expect(ask.halfW * 2).toBeCloseTo((2 * HUD_MENU.tileWidthUnits + HUD_MENU.gapUnits) / 1000);
+    expect(ask.y).toBeCloseTo(close.y);
+    expect(ask.x + ask.halfW + HUD_MENU.gapUnits / 1000 + close.halfW).toBeCloseTo(close.x);
+    expect(ask.y).toBeLessThan(status.y);
+  });
+  it('drops the Ask Hermes tile without the system keyboard', () => {
     expect(hudLayout('status', { textEntry: false }).cells.map((c) => c.id)).toEqual(noText);
     expect(hudLayout('lights', { textEntry: false }).cells.map((c) => c.id)).toEqual([...noText, HUD_TEACH_ID, HUD_RETEACH_ID]);
     const ids = hudLayout('commands', { textEntry: false, commands: ALL_TAPPABLE }).cells.map((c) => c.id);
@@ -135,7 +150,7 @@ describe('hudLayout (Requirements 33.44, 33.49, 33.54)', () => {
     expect(commandGroupOfCell('hud-cmd-group-nope')).toBeUndefined();
     expect(commandRowSlotOfCell(commandRowCellId(3))).toBe(3);
     expect(commandRowSlotOfCell('hud-cmd-row-4')).toBeUndefined();
-    expect(commandRowSlotOfCell(HUD_CMD_TYPE_ID)).toBeUndefined();
+    expect(commandRowSlotOfCell('hud-cmd-type')).toBeUndefined();
   });
 });
 
@@ -164,14 +179,22 @@ describe('Commands tile content (Requirements 33.49 to 33.51, 33.54, 33.58)', ()
     expect(hudHint('status')).toBe('Closes after 30 s untouched');
   });
 
-  it('labels the Hermes tiles with the setup hint while Hermes is not connected', () => {
-    expect(hudTextTilesView(true, false)).toMatchObject({ visible: true, askLabel: HERMES_SETUP_HINT, taskLabel: HERMES_SETUP_HINT });
-    expect(hudTextTilesView(true, true)).toMatchObject({ askLabel: 'Ask Hermes', taskLabel: 'Give Hermes a task' });
-    expect(hudTextTilesView(false, true)).toMatchObject({ visible: false, note: TEXT_ENTRY_UNAVAILABLE });
+  it('labels the Ask Hermes tile: setup hint when not connected, Cancel while pending (Requirements 34.59, 34.63)', () => {
+    expect(hudAskTileView(true, false)).toMatchObject({ visible: true, label: HERMES_SETUP_HINT, pending: false });
+    expect(hudAskTileView(true, true)).toMatchObject({ visible: true, label: 'Ask Hermes' });
+    expect(hudAskTileView(true, true, true)).toMatchObject({ label: HERMES_CANCEL_LABEL, pending: true });
+    expect(hudAskTileView(false, true)).toMatchObject({ visible: false, note: TEXT_ENTRY_UNAVAILABLE });
+    // A pending request can be cancelled even where the keyboard is unsupported.
+    expect(hudAskTileView(false, true, true)).toMatchObject({ visible: true, label: 'Cancel' });
     expect(HERMES_SETUP_HINT).toBe('Set up Hermes on the 2D page');
+    expect(HERMES_CANCEL_LABEL).toBe('Cancel');
+  });
+  it('lists the Lights and Capri commands only, from the phrase table', () => {
+    expect([...COMMAND_GROUPS]).toEqual(['lights', 'capri']);
+    expect(new Set(CATALOG.map((r) => r.group))).toEqual(new Set(['lights', 'capri']));
+    expect(CATALOG.some((r) => /hermes/iu.test(r.say + r.label))).toBe(false);
   });
 });
-
 describe('hud-menu.uikitml agrees with the layout', () => {
   function cssBlock(selector: string): string {
     const match = new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`, 'u').exec(hudXml);

@@ -1,8 +1,10 @@
 /**
  * "Connect your own home" on the Setup_Page (task 25.9, Requirements 24.2 to 24.4, 24.8 to 24.11,
- * 26.7, 27.4, 27.6). A collapsible form for the Home Assistant URL and long-lived token, the Hermes
- * URL and key, the "Live Mode" and "Remember on this device" switches, and the Save, Test
- * connections, and Forget credentials buttons.
+ * 26.7, 27.4, 27.6, 34.22 to 34.24). A collapsible form for the Home Assistant URL and long-lived
+ * token, the Hermes URL and key, the "Remember on this device" switch, and the Save, Test
+ * connections, and Forget credentials buttons. There is no Live Mode switch: saving a complete
+ * Home Assistant or Hermes set puts Capri in Live Mode, and Forget credentials puts it back in Mock
+ * Mode (`CredentialStore` derives the mode).
  *
  * - `CredentialStore` is the only persistence. It normalises values and registers the token and key
  *   for redaction on every save and load, and `forget()` deletes them and returns to Mock Mode.
@@ -12,6 +14,9 @@
  *   or forgotten.
  * - Every message comes from fixed text that names the setting (`ha_url`) and never its value. Text
  *   written to the page goes through `redactOutput` as defense in depth.
+ * - A failed Hermes test is repeated automatically every 30 s while the page is visible (task 34.5,
+ *   Requirement 34.52), and the Hermes line changes to connected when Hermes answers, so a Hermes that
+ *   comes back needs no reload. Saving, forgetting, or testing again stops the repeat.
  * - Nothing here logs.
  *
  * The AR session follows the saved mode (task 25.10, `app/session-mode.ts`).
@@ -29,7 +34,8 @@ import {
   type FieldErrors,
 } from '../../domain/settings/setup-form.js';
 import type { CredentialStore } from '../../persistence/credential-store.js';
-import { testConnections, type ConnectionTestOutcome } from './connection-test.js';
+import { HermesConnectionMonitor } from '../../app/hermes-connection-monitor.js';
+import { testConnections, testHermes, type ConnectionTestOutcome, type IntegrationResult } from './connection-test.js';
 
 export interface ConnectHomeElements {
   readonly details: HTMLDetailsElement;
@@ -37,12 +43,11 @@ export interface ConnectHomeElements {
   readonly fields: Readonly<Record<BackendSettingName, HTMLInputElement>>;
   readonly errors: Readonly<Record<BackendSettingName, HTMLElement>>;
   readonly showToggles: Readonly<Record<SecretSettingName, HTMLButtonElement>>;
-  readonly live: HTMLInputElement;
   readonly remember: HTMLInputElement;
   readonly save: HTMLButtonElement;
   readonly test: HTMLButtonElement;
   readonly forget: HTMLButtonElement;
-  /** What Live Mode still needs (`ModeState.missing`). */
+  /** What a half-entered set still needs (`ModeState.missing`), and what Live Mode now uses. */
   readonly missing: HTMLElement;
   /** One status line for the last action. */
   readonly status: HTMLElement;
@@ -58,6 +63,12 @@ export interface ConnectHomeOptions {
   /** `window.location.origin`, named in CORS hints. */
   readonly pageOrigin: string;
   readonly haTimeoutMs?: number;
+  /** Time source for the Hermes re-test schedule. Defaults to `Date.now`. */
+  readonly now?: () => number;
+  /** True while the page is visible. Defaults to the document's visibility state. */
+  readonly isVisible?: () => boolean;
+  /** How often the re-test schedule looks at a failed Hermes, in ms. Defaults to 1000. */
+  readonly retestTickMs?: number;
 }
 
 export interface ConnectHome {
@@ -129,26 +140,89 @@ export function createConnectHome(options: ConnectHomeOptions): ConnectHome {
   const fillForm = (): void => {
     const snapshot = store.snapshot();
     for (const setting of CREDENTIAL_KEYS) el.fields[setting].value = snapshot.credentials[setting];
-    el.live.checked = snapshot.liveRequested;
     el.remember.checked = snapshot.remember;
     maskAll();
     showErrors({});
   };
 
   // Say plainly what Enter AR will use (task 25.10): real lights in Live Mode, which are taught in AR.
-  const renderMode = (state: ModeState): void =>
+  // The mode follows the saved settings (task 34.3), so this line updates with the store at once.
+  const renderMode = (state: ModeState): void => {
+    // Yellow only when something is missing; the plain "Live Mode is on" note is not a warning.
+    el.missing.dataset.tone = state.missing.length > 0 ? 'warn' : 'info';
     setText(
       el.missing,
       [
         describeMissing(state),
-        state.mode === 'live'
+        state.mode === 'live' && state.home === 'live'
           ? 'Live Mode is on. Enter AR uses your Home Assistant lights: teach each one in AR with the orb beside Capri.'
+          : '',
+        state.mode === 'live' && state.home !== 'live'
+          ? 'Live Mode is on for Hermes. The virtual bulbs stay until you add Home Assistant.'
           : '',
       ]
         .filter((line) => line !== '')
         .join(' '),
     );
+  };
   const clearResults = (): void => el.results.replaceChildren();
+
+  const integrationItem = (result: IntegrationResult): HTMLElement => {
+    const item = el.results.ownerDocument.createElement('li');
+    item.dataset.integration = result.integration;
+    item.dataset.result = result.ok === undefined ? 'skipped' : result.ok ? 'ok' : 'failed';
+    for (const line of result.lines) {
+      const p = item.ownerDocument.createElement('p');
+      p.textContent = redactOutput(line);
+      item.append(p);
+    }
+    return item;
+  };
+
+  // Hermes automatic re-test (task 34.5): while the last Hermes test failed, test again every 30 s
+  // while the page is visible, and show the new result in place of the failed one.
+  let retest: { stop(): void } | undefined;
+  const stopRetest = (): void => {
+    retest?.stop();
+    retest = undefined;
+  };
+  const startRetest = (): void => {
+    stopRetest();
+    const mine = generation;
+    const now = options.now ?? ((): number => Date.now());
+    const monitor = new HermesConnectionMonitor({
+      initialState: 'failed',
+      lastTestAt: now(),
+      clock: { now },
+      isVisible: options.isVisible ?? ((): boolean => el.results.ownerDocument.visibilityState !== 'hidden'),
+      test: async () => {
+        const outcome = await testHermes({
+          credentials: store.snapshot().credentials,
+          mode: store.mode.value,
+          fetch: options.fetch,
+          pageOrigin: options.pageOrigin,
+        });
+        if (mine !== generation || outcome === undefined) return outcome?.test ?? 'config';
+        const item = integrationItem(outcome.result);
+        const old = el.results.querySelector('li[data-integration="hermes"]');
+        if (old === null) el.results.append(item);
+        else old.replaceWith(item);
+        return outcome.test;
+      },
+      onState: (state) => {
+        if (state !== 'connected' || mine !== generation) return;
+        stopRetest();
+        setText(el.status, 'Hermes is connected now.');
+      },
+    });
+    const timer = setInterval(() => monitor.tick(), options.retestTickMs ?? 1000);
+    retest = {
+      stop: () => {
+        clearInterval(timer);
+        monitor.dispose();
+      },
+    };
+  };
 
   const renderOutcome = (outcome: ConnectionTestOutcome): void => {
     clearResults();
@@ -158,22 +232,13 @@ export function createConnectHome(options: ConnectHomeOptions): ConnectHome {
     }
     const failed = outcome.results.some((r) => r.ok === false);
     setText(el.status, failed ? 'Test finished. Something needs attention.' : 'Test finished.');
-    const doc = el.results.ownerDocument;
-    for (const result of outcome.results) {
-      const item = doc.createElement('li');
-      item.dataset.integration = result.integration;
-      item.dataset.result = result.ok === undefined ? 'skipped' : result.ok ? 'ok' : 'failed';
-      for (const line of result.lines) {
-        const p = doc.createElement('p');
-        p.textContent = redactOutput(line);
-        item.append(p);
-      }
-      el.results.append(item);
-    }
+    for (const result of outcome.results) el.results.append(integrationItem(result));
+    if (outcome.results.some((r) => r.integration === 'hermes' && r.ok === false)) startRetest();
   };
 
   const save = (): boolean => {
     generation += 1;
+    stopRetest();
     clearResults();
     const credentials = readForm();
     const errors = validateSetupForm(credentials);
@@ -184,13 +249,16 @@ export function createConnectHome(options: ConnectHomeOptions): ConnectHome {
       if (first !== undefined) el.fields[first].focus();
       return false;
     }
-    const result = store.save({ credentials, liveRequested: el.live.checked, remember: el.remember.checked });
+    const result = store.save({ credentials, remember: el.remember.checked });
     fillForm();
     for (const refusal of result.refused) showFieldError(refusal.setting, refusal.message);
     const where = el.remember.checked ? 'Saved on this device.' : 'Saved for this tab only. It is cleared when you close the tab.';
+    const nowLive = store.mode.value.mode === 'live' ? ' Capri is now in Live Mode.' : '';
     setText(
       el.status,
-      result.persisted ? where : "Saved for now, but this browser's storage could not be written. The settings last until you close the page.",
+      result.persisted
+        ? `${where}${nowLive}`
+        : `Saved for now, but this browser's storage could not be written. The settings last until you close the page.${nowLive}`,
     );
     return result.refused.length === 0;
   };
@@ -220,6 +288,7 @@ export function createConnectHome(options: ConnectHomeOptions): ConnectHome {
 
   const forget = (): void => {
     generation += 1;
+    stopRetest();
     const { removed } = store.forget();
     fillForm();
     clearResults();
@@ -261,13 +330,14 @@ export function createConnectHome(options: ConnectHomeOptions): ConnectHome {
   renderMode(store.mode.value);
   setText(el.status, '');
   const snapshot = store.snapshot();
-  if (snapshot.liveRequested || CREDENTIAL_KEYS.some((s) => snapshot.credentials[s] !== '')) el.details.open = true;
+  if (CREDENTIAL_KEYS.some((s) => snapshot.credentials[s] !== '')) el.details.open = true;
 
   return {
     save,
     test,
     forget,
     dispose() {
+      stopRetest();
       for (const undo of disposers.splice(0)) undo();
     },
   };

@@ -12,7 +12,7 @@
  * So "done" is never said before the call returned success, and a pending call is only ever
  * acknowledged.
  */
-import { COMPLETION_WORDS, type VoiceCategory, type VoiceClaims } from '../speech/voice-manifest.js';
+import { COMPLETION_WORDS, type Situation, type VoiceClaims } from '../speech/voice-manifest.js';
 
 export type CallState = 'idle' | 'pending' | 'success' | 'failure';
 
@@ -44,12 +44,12 @@ export function claimAllowed(state: CallState, claims: VoiceClaims): boolean {
   return claims === 'neutral' || claims === STATE_CLAIMS[state];
 }
 
-/** Library categories that may be played in a state, in order of preference. */
-export const STATE_CATEGORIES: Readonly<Record<CallState, readonly VoiceCategory[]>> = {
-  idle: ['greeting', 'tease'],
-  pending: ['confirm', 'thinking'],
-  success: ['quip', 'celebrate', 'task-complete'],
-  failure: ['error'],
+/** Situations whose library lines may be played in a state (Requirement 34.8). */
+export const STATE_SITUATIONS: Readonly<Record<CallState, readonly Situation[]>> = {
+  idle: ['greeting', 'idle', 'ignored', 'toggle_tease', 'timer', 'repeat'],
+  pending: ['light_ack', 'hermes_thinking'],
+  success: ['light_success', 'hermes_done'],
+  failure: ['light_fail', 'hermes_fail', 'generic_error'],
 };
 
 /** True when `text` reports an action as finished. Not allowed in `ack` lines. */

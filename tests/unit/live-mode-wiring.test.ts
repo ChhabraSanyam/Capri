@@ -32,7 +32,7 @@ import { HomeScopedDeviceStore, LocalStorageDeviceStore } from '../../src/persis
 import { createMemoryStorage } from '../../src/persistence/local-store.js';
 
 const HA = { ha_url: 'https://ha.example:8123', ha_token: 'tok-abcdef' };
-const LIVE = resolveMode(HA, true);
+const LIVE = resolveMode(HA);
 const silent = createLogger('test', () => undefined);
 
 const lightState = (entityId: string, on: boolean, brightnessPct = 100): LightState => ({
@@ -178,7 +178,7 @@ describe('SessionMode', () => {
     expect(mode.home.kind).toBe('mock');
     expect(guards).toMatchObject({ installs: 1, uninstalls: 0 });
 
-    store.save({ credentials: HA, liveRequested: true, remember: true });
+    store.save({ credentials: HA, remember: true });
     expect(mode.mode.value).toMatchObject({ state: { mode: 'live', home: 'live', agent: 'absent' }, generation: 1 });
     expect(mode.home.kind).toBe('live');
     expect(mode.networkGuard).toBeUndefined();
@@ -194,7 +194,7 @@ describe('SessionMode', () => {
   it('stays in Mock Mode and names the missing setting when Live has no token', () => {
     const store = memoryStore();
     const mode = new SessionMode({ store, fetch: undefined, installGuard: guardLog().install });
-    store.save({ credentials: { ha_url: HA.ha_url }, liveRequested: true, remember: true });
+    store.save({ credentials: { ha_url: HA.ha_url }, remember: true });
     expect(mode.mode.value.state).toMatchObject({ mode: 'mock', missing: ['ha_token'] });
     expect(mode.home.kind).toBe('mock');
     expect(mode.networkGuard).toBeDefined();
@@ -202,10 +202,10 @@ describe('SessionMode', () => {
 
   it('rebuilds the client for an edited token at sync, and waits for the session to end', () => {
     const store = memoryStore();
-    store.save({ credentials: HA, liveRequested: true, remember: true });
+    store.save({ credentials: HA, remember: true });
     const mode = new SessionMode({ store, fetch: undefined, installGuard: guardLog().install, createHome: () => fakeLive() });
     const first = mode.home.current;
-    store.save({ credentials: { ...HA, ha_token: 'tok-new-value' }, liveRequested: true, remember: true });
+    store.save({ credentials: { ...HA, ha_token: 'tok-new-value' }, remember: true });
     // Same mode, so nothing changed yet. Enter AR syncs.
     expect(mode.home.current).toBe(first);
     mode.setInSession(true);
@@ -216,7 +216,7 @@ describe('SessionMode', () => {
     expect(mode.mode.value.generation).toBe(1);
     // A Hermes-only edit reconnects the agent (new generation) but keeps the home client.
     const second = mode.home.current;
-    store.save({ credentials: { ...HA, ha_token: 'tok-new-value', hermes_url: 'https://hermes.example', hermes_key: 'k-1234' }, liveRequested: true, remember: true });
+    store.save({ credentials: { ...HA, ha_token: 'tok-new-value', hermes_url: 'https://hermes.example', hermes_key: 'k-1234' }, remember: true });
     expect(mode.mode.value.state.agent).toBe('live');
     expect(mode.home.current).toBe(second);
   });

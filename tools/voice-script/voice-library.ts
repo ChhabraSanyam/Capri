@@ -10,7 +10,7 @@ import { lineGainDb, roundDb, VOICE_LOUDNESS_TARGET, type LoudnessTarget } from 
 
 export interface VoiceIndexLine {
   readonly id: string;
-  readonly category: string;
+  readonly situation: string;
   readonly claims: string;
   /** File name relative to `index.json`, always `<id>.mp3`. */
   readonly file: string;
@@ -41,7 +41,7 @@ export interface VoiceIndex {
 
 export interface ManifestEntry {
   readonly id: string;
-  readonly category: string;
+  readonly situation: string;
   readonly claims: string;
   readonly text: string;
 }
@@ -94,7 +94,7 @@ export function planLines(
 function canonical(line: VoiceIndexLine): VoiceIndexLine {
   return {
     id: line.id,
-    category: line.category,
+    situation: line.situation,
     claims: line.claims,
     file: line.file,
     durationMs: line.durationMs,
@@ -107,13 +107,13 @@ function canonical(line: VoiceIndexLine): VoiceIndexLine {
 }
 
 /**
- * The index line for a freshly synthesised entry. Category, claims, and text always come from the
+ * The index line for a freshly synthesised entry. Situation, claims, and text always come from the
  * manifest. With `loudness`, the line also carries its measurement and playback gain.
  */
 export function indexLine(entry: ManifestEntry, hash: string, durationMs: number, loudness?: MeasuredLoudness): VoiceIndexLine {
   const line: VoiceIndexLine = {
     id: entry.id,
-    category: entry.category,
+    situation: entry.situation,
     claims: entry.claims,
     file: `${entry.id}.mp3`,
     durationMs,
@@ -123,9 +123,9 @@ export function indexLine(entry: ManifestEntry, hash: string, durationMs: number
   return loudness === undefined ? line : withLoudness(line, loudness);
 }
 
-/** Refresh manifest-derived fields on a kept line (category or claims can change without a text change). */
+/** Refresh manifest-derived fields on a kept line (situation or claims can change without a text change). */
 export function refreshKept(prior: VoiceIndexLine, entry: ManifestEntry): VoiceIndexLine {
-  return canonical({ ...prior, category: entry.category, claims: entry.claims, text: entry.text });
+  return canonical({ ...prior, situation: entry.situation, claims: entry.claims, text: entry.text });
 }
 
 /** True when a line has no loudness measurement yet (an index written before task 27.3). */
@@ -169,7 +169,7 @@ export function parseIndex(source: string): VoiceIndex | undefined {
     const l = raw as Record<string, unknown>;
     if (
       typeof l.id !== 'string' ||
-      typeof l.category !== 'string' ||
+      typeof l.situation !== 'string' ||
       typeof l.claims !== 'string' ||
       typeof l.file !== 'string' ||
       typeof l.durationMs !== 'number' ||
@@ -186,7 +186,7 @@ export function parseIndex(source: string): VoiceIndex | undefined {
     lines.push(
       canonical({
         id: l.id,
-        category: l.category,
+        situation: l.situation,
         claims: l.claims,
         file: l.file,
         durationMs: l.durationMs,

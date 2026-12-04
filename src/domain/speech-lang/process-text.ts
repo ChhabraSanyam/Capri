@@ -3,17 +3,14 @@
  * a resolved action. Recognised speech, System_Keyboard text, and a tapped Commands_Tile row all call
  * it, so the input routes cannot behave differently. Pure.
  *
- * Free-form chat and custom place names cannot be spoken (the restricted grammar has no way to
- * transcribe them), so they arrive typed. Typed text that matches no phrase comes back as
- * `unsupported` with reason `unrecognised` and the text, which the caller may send to Tier 2.
+ * Custom place names cannot be spoken (the restricted grammar has no way to transcribe them), so they
+ * arrive typed. Text that matches no phrase comes back as `unsupported` with reason `unrecognised`
+ * and the text. It is never sent to Hermes: Ask Hermes is the only way there (task 34.6).
  */
 import { parseIntent, type Intent, type ParseContext } from './intent-parser.js';
 import { resolve, type ResolvedAction, type ResolveContext } from './resolver.js';
 
-export interface ProcessContext extends ResolveContext {
-  /** Remembered place names, for "look at" and "point at". */
-  readonly places?: readonly string[];
-}
+export type ProcessContext = ResolveContext;
 
 export interface ProcessedText {
   readonly intent: Intent;
@@ -22,8 +19,7 @@ export interface ProcessedText {
 
 /** Parse then resolve `text`. Deterministic for equal text and context. */
 export function processText(text: string, ctx: ProcessContext): ProcessedText {
-  const parseCtx: ParseContext =
-    ctx.places === undefined ? { registry: ctx.registry } : { registry: ctx.registry, places: ctx.places };
+  const parseCtx: ParseContext = { registry: ctx.registry };
   const intent = parseIntent(text, parseCtx);
   return { intent, action: resolve(intent, ctx) };
 }

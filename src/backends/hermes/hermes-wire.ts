@@ -1,32 +1,28 @@
 /**
- * The Hermes wire format (task 21.10). Pure: builds requests and maps responses and stream frames.
+ * The Hermes wire format (tasks 21.10, 34.5). Pure: builds requests and maps responses and stream frames.
  *
  * Only what docs/hermes-integration.md "Confirmed surface" records (Hermes Agent 0.21.4) is used:
  *
- * - Chat (section D): `POST /v1/chat/completions` with `model: "hermes-agent"` and two messages,
- *   Capri's system prompt and the user message with the Spatial_Context. Only
- *   `choices[0].message.content` is read, only on HTTP 200 with `finish_reason` `"stop"`, and it goes
- *   through `validateContract`. `reasoning_content` is never read (and is already dropped at parse
- *   time by `parseJsonDroppingReasoning`).
- * - Runs (section E): `POST /v1/runs` `{input, instructions}` gives 202 `{run_id, status}`. Events
- *   arrive as SSE frames whose JSON `event` field names them. Unknown names are ignored.
+ * - Ask (section E): `POST /v1/runs` `{input, instructions, session_id}` gives 202 `{run_id, status}`.
+ *   It is the only request for Ask Hermes text: there is no chat-completions request. Events arrive
+ *   as SSE frames whose JSON `event` field names them. Unknown names are ignored. A plain question
+ *   produces only `message.delta` frames and one `run.completed` whose `output` is the answer.
  * - Approval: `POST /v1/runs/{id}/approval` `{choice: "once" | "deny", request_id}`. 409 means the
  *   approval was already answered or timed out.
  * - Stop: `POST /v1/runs/{id}/stop`. Only success or failure is used; the body is not read.
  * - `GET /health` (no key) and `GET /v1/capabilities` (with the key) for `testConnection`.
  *
- * Text that reaches the Task_Panel or a bubble is cleaned to one line and capped here. A tool's
- * `preview` and an approval's `command` are never passed on: the first is not redacted by Hermes
- * and the second is a raw command line.
+ * Text that reaches the Task_Panel is cleaned to one line and capped here. A tool's `preview` and an
+ * approval's `command` are never passed on: the first is not redacted by Hermes and the second is a
+ * raw command line. The final `output` is passed on as text (bounded), for `interpretRunOutput` to
+ * read as a Response_Contract or as a plain answer. `reasoning.available` is never read.
  */
-import { buildChatSystemPrompt, buildChatUserMessage, buildTaskInput, buildTaskInstructions } from '../../domain/contract/agent-prompt.js';
-import { cleanSpeech, validateContract } from '../../domain/contract/response-contract.js';
+import { TIER2 } from '../../config/constants.js';
+import { buildAskInput, buildAskInstructions } from '../../domain/contract/agent-prompt.js';
 import { TASK_LABEL_MAX_CHARS, TASK_TEXT_MAX_CHARS } from '../../domain/contract/task-model.js';
 import { err, ok, type ApprovalDecision, type Result, type TaskEvent } from '../types.js';
 import type { HermesReply, HermesRequest, HermesWire, SseFrame, WireTaskEvent } from './hermes-adapter.js';
-import { HERMES_ERRORS, httpStatusError, unreadable } from './hermes-http.js';
-
-export const HERMES_CHAT_MODEL = 'hermes-agent';
+import { httpStatusError, unreadable } from './hermes-http.js';
 
 /** Run ids look like `run_<32 hex>`. Anything outside this set is refused before it enters a path. */
 const RUN_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -120,7 +116,7 @@ export function mapHermesEvent(obj: Record<string, unknown>): { event?: TaskEven
     }
     case 'run.completed':
       return {
-        event: { type: 'completed', summary: typeof obj['output'] === 'string' ? cleanSpeech(obj['output']) : '' },
+        event: { type: 'completed', summary: typeof obj['output'] === 'string' ? obj['output'].slice(0, TIER2.maxReplyScanChars) : '' },
         terminal: true,
       };
     case 'run.failed':
@@ -164,43 +160,13 @@ function withEvent(seq: number | undefined, mapped: { event?: TaskEvent; termina
 }
 
 export const HERMES_WIRE: HermesWire = {
-  chatRequest(req): HermesRequest {
-    return {
-      method: 'POST',
-      path: 'v1/chat/completions',
-      auth: true,
-      body: {
-        model: HERMES_CHAT_MODEL,
-        messages: [
-          { role: 'system', content: buildChatSystemPrompt() },
-          { role: 'user', content: buildChatUserMessage(req.text, req.context) },
-        ],
-      },
-    };
-  },
-
-  fromChatResponse(reply: HermesReply) {
-    if (reply.status !== 200) return err(httpStatusError(reply.status));
-    const body = reply.body;
-    if (!isObject(body) || !Array.isArray(body['choices'])) return err(unreadable(200));
-    const first: unknown = body['choices'][0];
-    if (!isObject(first)) return err(unreadable(200));
-    if (first['finish_reason'] !== 'stop') {
-      return err({ kind: 'invalid_response', message: HERMES_ERRORS.incomplete, httpStatus: 200 });
-    }
-    const message = first['message'];
-    // Only `content`. The reasoning field is never touched.
-    const content = isObject(message) ? message['content'] : undefined;
-    if (typeof content !== 'string') return err(unreadable(200));
-    return validateContract(content);
-  },
-
-  runRequest(req, idempotencyKey): HermesRequest {
+  runRequest(req, sessionId, idempotencyKey): HermesRequest {
     return {
       method: 'POST',
       path: 'v1/runs',
       auth: true,
-      body: { input: buildTaskInput(req.text, req.context), instructions: buildTaskInstructions() },
+      // Only the new user message: the server loads the session history for `session_id`.
+      body: { input: buildAskInput(req.text, req.note), instructions: buildAskInstructions(), session_id: sessionId },
       idempotencyKey,
     };
   },

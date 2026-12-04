@@ -46,7 +46,7 @@ describe('dev actions', () => {
     expect(plan('come_here')).toEqual({ kind: 'navigate', request: { type: 'come_here' } });
     expect(plan('go_away')).toEqual({ kind: 'navigate', request: { type: 'go_away' } });
     expect(plan('sit_table')).toEqual({ kind: 'navigate', request: { type: 'sit_on', surface: 'table' } });
-    expect(plan('perch_table')).toEqual({ kind: 'navigate', request: { type: 'perch', surface: 'table' } });
+    expect(plan('sit_couch')).toEqual({ kind: 'navigate', request: { type: 'sit_on', surface: 'couch' } });
     expect(plan('look_me')).toEqual({ kind: 'look_user' });
   });
 

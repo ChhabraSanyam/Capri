@@ -6,6 +6,9 @@
  * `persona.say(request)` (also hands each line to the `deliver` sink). `Persona` implements
  * `PersonaPort`, so abilities and timers can call `persona.situation(...)` as before.
  *
+ * Library lines: every request plays only lines of its own Situation_Tag (`situations.ts` maps a request
+ * to its tag, Requirements 34.6 to 34.8). A request with slots, or one with no tag, is dynamic text.
+ *
  * Truth rules, enforced here and not left to the caller:
  * - A `call` request carries a `CallState`. `pending` only gets `ack` (or `neutral`) lines, `success`
  *   gets `done` lines, `failure` gets `fail` lines (`call-state.ts`). `idle` says nothing.
@@ -248,7 +251,7 @@ export class Persona implements PersonaPort {
       case 'call':
         return this.call(request.state, request.subject, request.error);
       case 'integration_failed':
-        return this.failure(request.error);
+        return this.failure(request.error, 'failure_generic');
       case 'greeting':
         return this.neutral('greeting');
       case 'idle_ignored':
@@ -328,13 +331,13 @@ export class Persona implements PersonaPort {
         return this.finish(state, lines);
       }
       case 'failure':
-        return this.failure(error);
+        return this.failure(error, isLight ? 'failure_light' : 'failure_task');
     }
   }
 
   /** An in-character lead line (when the library has one), then the backend's own message. */
-  private failure(error: string | undefined): readonly Utterance[] {
-    const lead = this.banter.line('failure', {}, (claims) => claimAllowed('failure', claims));
+  private failure(error: string | undefined, kind: 'failure_light' | 'failure_task' | 'failure_generic'): readonly Utterance[] {
+    const lead = this.banter.line(kind, {}, (claims) => claimAllowed('failure', claims));
     const message: Utterance = {
       text: failureText(error),
       claims: 'fail',
@@ -351,7 +354,7 @@ export class Persona implements PersonaPort {
       const text = limitSentences(line.text).trim();
       if (text === '') continue;
       if (line.claims === 'ack' && claimsCompletion(text)) {
-        const { libraryId: _id, libraryCategory: _category, ...rest } = line;
+        const { libraryId: _id, librarySituation: _situation, ...rest } = line;
         out.push({ ...rest, text: WORKING_ON_IT });
         continue;
       }

@@ -11,10 +11,13 @@
  * ignored because Hermes names events inside the JSON. A line longer than `TIER2.maxSseLineChars`
  * ends the stream as unreadable, so a broken server cannot grow the buffer without bound.
  *
- * `SseSource` opens one connection, with a connect timeout and an idle timeout that every received
- * chunk resets. Resuming after a drop is the adapter's job.
+ * `SseSource` opens one connection with a connect timeout (`HERMES_CONNECT_TIMEOUT_MS`) that covers
+ * the wait for the response head only. Once the head arrives there is no timeout of any kind: a run
+ * can think for minutes in silence (Hermes sends a `: keepalive` comment every 10 s, and even a
+ * missing keepalive is not treated as a failure). Only the caller's abort or a real network error ends
+ * the read. Resuming after a drop is the adapter's job.
  */
-import { TIER2 } from '../../config/constants.js';
+import { HERMES_CONNECT_TIMEOUT_MS, TIER2 } from '../../config/constants.js';
 import {
   HermesTransportError,
   type FetchLike,
@@ -110,16 +113,13 @@ export interface SseSourceOptions {
   readonly fetch: FetchLike;
   readonly log: HermesLog;
   readonly connectTimeoutMs?: number;
-  readonly idleTimeoutMs?: number;
 }
 
 export class SseSource implements TaskEventSource {
   private readonly connectTimeoutMs: number;
-  private readonly idleTimeoutMs: number;
 
   constructor(private readonly options: SseSourceOptions) {
-    this.connectTimeoutMs = options.connectTimeoutMs ?? TIER2.streamConnectTimeoutMs;
-    this.idleTimeoutMs = options.idleTimeoutMs ?? TIER2.streamIdleTimeoutMs;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? HERMES_CONNECT_TIMEOUT_MS;
   }
 
   async *open(url: string, auth: HermesAuth, signal: AbortSignal): AsyncGenerator<SseFrame, void, undefined> {
@@ -158,7 +158,8 @@ export class SseSource implements TaskEventSource {
       reader = response.body.getReader();
       const decoder = new TextDecoder();
       const parser = new SseParser();
-      deadline.reset(this.idleTimeoutMs);
+      // The head has arrived: from here on nothing but the caller's abort ends a quiet stream.
+      deadline.disarm();
       for (;;) {
         let chunk: ReadableStreamReadResult<Uint8Array>;
         try {
@@ -182,7 +183,6 @@ export class SseSource implements TaskEventSource {
           }
           return;
         }
-        deadline.reset(this.idleTimeoutMs);
         let frames: SseFrame[];
         try {
           frames = parser.push(decoder.decode(chunk.value, { stream: true }));

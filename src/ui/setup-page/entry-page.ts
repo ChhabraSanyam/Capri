@@ -1,9 +1,8 @@
 /**
- * The 2D entry page DOM (`index.html`): support line, Enter AR, failure line, the Mic_Setup_Step,
- * the mount point for the voice model progress bar (task 13.21 fills it), and the "Connect your own
- * home" form (task 25.9, wired by `connect-home.ts`), and the loading section (task 27.1, filled by
- * `capri-load-view.ts`).
- * The element ids come from `index.html`.
+ * The 2D entry page DOM (`index.html`): support line, Enter AR, failure line, the status row (voice
+ * model, Mic_Setup_Step, mode badge), the mount point for the voice model progress (task 13.21 fills
+ * it), and the "Connect your own home" form (task 25.9, wired by `connect-home.ts`). The Loading_Screen
+ * has its own module (`load-screen.ts`). The element ids come from `index.html`.
  */
 import type { ModeState } from '../../domain/settings/mode-resolver.js';
 import { describeEntryMode } from '../../domain/settings/status.js';
@@ -20,10 +19,10 @@ function requireElement<T extends HTMLElement>(id: string): T {
 export interface EntryPage {
   readonly sceneContainer: HTMLDivElement;
   readonly mic: MicStepElements;
-  /** Empty element where the Model_Preload progress bar is mounted. */
+  /** The page column under the Loading_Screen. Inert while the screen is up. */
+  readonly content: HTMLElement;
+  /** Element where the Model_Preload status is mounted. */
   readonly modelPreloadMount: HTMLElement;
-  /** The loading section (task 27.1). Its static text covers the app download until it is mounted. */
-  readonly capriLoadMount: HTMLElement;
   /** The "Connect your own home" form. */
   readonly connect: ConnectHomeElements;
   /** Show the mode badge and its one-line meaning (Requirements 23.2, 23.7). */
@@ -48,8 +47,8 @@ export function createEntryPage(): EntryPage {
       status: requireElement<HTMLElement>('mic-status'),
       hint: requireElement<HTMLElement>('mic-hint'),
     },
+    content: requireElement<HTMLElement>('entry'),
     modelPreloadMount: requireElement<HTMLElement>('model-preload'),
-    capriLoadMount: requireElement<HTMLElement>('capri-load'),
     connect: findConnectHomeElements(),
     setMode(state) {
       const banner = describeEntryMode(state);
@@ -98,7 +97,6 @@ export function findConnectHomeElements(): ConnectHomeElements {
       ha_token: requireElement<HTMLButtonElement>('ha-token-show'),
       hermes_key: requireElement<HTMLButtonElement>('hermes-key-show'),
     },
-    live: input('live-mode'),
     remember: input('remember'),
     save: requireElement<HTMLButtonElement>('connect-save'),
     test: requireElement<HTMLButtonElement>('connect-test'),

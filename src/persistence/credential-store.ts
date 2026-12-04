@@ -1,9 +1,9 @@
 /**
  * Credential store (task 25.2, Requirements 24.5, 24.8, 24.9). Keeps the Home Assistant and Hermes
  * settings in browser storage on the headset only: `capri.v1.credentials` in `localStorage`, or in
- * `sessionStorage` when "Remember on this headset" is off. The "Live mode" and "Remember" switches
- * live in `capri.v1.settings` (no secrets there). The app is served from its own dedicated
- * subdomain, so no other site shares this storage.
+ * `sessionStorage` when "Remember on this headset" is off. The "Remember" switch and the derived
+ * `liveRequested` flag live in `capri.v1.settings` (no secrets there). The app is served from its own
+ * dedicated subdomain, so no other site shares this storage.
  *
  * - The "Remember" preference decides where credentials live. Saving or loading removes any copy in
  *   the other storage, so turning Remember off leaves nothing in `localStorage`.
@@ -11,7 +11,11 @@
  *   carries a user name or password is not stored at all, so no secret sits in a URL field.
  * - Secret values are registered for redaction whenever they are loaded or saved, and the registry
  *   is cleared by `forget()`.
- * - `forget()` removes the credential document from both storages, turns "Live mode" off, and
+ * - Live Mode is derived (Requirements 34.22, 34.23): the mode is `resolveMode(credentials)`, Live when at
+ *   least one complete Home Assistant or Hermes set is saved. There is no Live Mode switch. `save()`
+ *   and `forget()` write the `liveRequested` flag to match, so the stored document never disagrees
+ *   with the mode, and `load()` ignores the stored flag.
+ * - `forget()` removes the credential document from both storages, writes `liveRequested: false`, and
  *   re-resolves the mode, which is then Mock. Saved lights and places are not touched.
  * - `mode` re-resolves after every load, save, and forget, so wiring can subscribe to it.
  *
@@ -66,9 +70,13 @@ export interface CredentialSnapshot extends LivePreferences {
   credentials: Credentials;
 }
 
-/** What the Setup_Page saves. `credentials` is untrusted form input and is normalised. */
-export interface CredentialInput extends LivePreferences {
+/**
+ * What the Setup_Page saves. `credentials` is untrusted form input and is normalised. The mode is
+ * not an input: it follows the credentials.
+ */
+export interface CredentialInput {
   credentials: Partial<Credentials> | Record<string, unknown>;
+  remember: boolean;
 }
 
 export interface SaveResult {
@@ -113,7 +121,7 @@ export class CredentialStore {
     this.local = options.local ?? browserLocalStorage() ?? createMemoryStorage();
     this.session = options.session ?? browserSessionStorage() ?? createMemoryStorage();
     this.secrets = options.secrets ?? DEFAULT_SECRETS;
-    this.modeStore = createStore(resolveMode({}, false));
+    this.modeStore = createStore(resolveMode({}));
     this.load();
   }
 
@@ -145,7 +153,10 @@ export class CredentialStore {
    */
   save(input: CredentialInput): SaveResult {
     const { credentials, refused } = stripUrlUserInfo(normalizeCredentials(input.credentials));
-    const prefs: LivePreferences = { liveRequested: input.liveRequested === true, remember: input.remember !== false };
+    const prefs: LivePreferences = {
+      liveRequested: resolveMode(credentials).mode === 'live',
+      remember: input.remember !== false,
+    };
     this.secrets.register(credentials);
     this.credentials = credentials;
     this.prefs = prefs;
@@ -163,7 +174,7 @@ export class CredentialStore {
 
   /**
    * "Forget credentials": delete the credential document from both storages, clear the secret
-   * registry, turn "Live mode" off (keeping "Remember"), and re-resolve the mode to Mock.
+   * registry, write `liveRequested: false` (keeping "Remember"), and re-resolve the mode to Mock.
    * Device and place data are left alone.
    */
   forget(): ForgetResult {
@@ -182,7 +193,9 @@ export class CredentialStore {
   }
 
   private publishMode(): void {
-    const next = resolveMode(this.credentials, this.prefs.liveRequested);
+    const next = resolveMode(this.credentials);
+    // The flag follows the mode, so a document written before the switch was removed is corrected.
+    this.prefs = { ...this.prefs, liveRequested: next.mode === 'live' };
     if (!sameMode(next, this.modeStore.value)) this.modeStore.set(next);
   }
 }

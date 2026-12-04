@@ -50,7 +50,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 - **Pointed_Device**: The Device_Marker currently selected by the Pointing_Selector.
 - **STT_Engine**: The speech-to-text component, which uses vosk-browser (WASM) with a small English model.
 - **Grammar_Builder**: The Capri_App component that builds the restricted Vosk grammar.
-- **Push_To_Talk**: The gesture that opens the microphone, either a pinch with the non-dominant hand or a poke on the floating mic orb. **Superseded in part by Requirement 33.23:** the non-dominant hold-pinch is the only Push_To_Talk gesture and the mic orb is removed.
+- **Push_To_Talk**: The gesture that opens the microphone, either a pinch with the non-dominant hand or a poke on the floating mic orb. **Superseded in part by Requirement 33.23:** the non-dominant hold-pinch is the only Push_To_Talk gesture and the mic orb is removed. **Superseded in part by Requirement 34.1 to 34.5:** a pinch starts Push_To_Talk only while the hand is tracked, and loss of tracking ends it.
 - **Transcript_Panel**: The small holographic panel that shows the live transcript. **Superseded by the Transcript_Bubble (Requirements 33.24 to 33.28).**
 - **Quick_Actions**: The floating hand-operated quick-action buttons used when the microphone fails. **Superseded by the Commands_Tile (Requirements 33.49 to 33.51).**
 - **Hand_Keyboard**: The pinch-to-open on-screen keyboard used when the microphone fails. **Superseded by the System_Keyboard (Requirements 33.52 to 33.54).**
@@ -58,10 +58,10 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 - **Tier_1**: The default, fully offline, on-headset intelligence tier.
 - **Tier_2**: The intelligence tier that uses Hermes, active only when Hermes is connected.
 - **Banter_Engine**: The Tier_1 component that selects templated, context-aware, varied lines and keeps a memory of recent actions.
-- **Spatial_Context**: The compact object sent with Tier_2 requests containing the Pointed_Device, gaze target, device list and states, detected Surfaces, and Avatar state.
+- **Spatial_Context**: The compact object sent with Tier_2 requests containing the Pointed_Device, gaze target, device list and states, detected Surfaces, and Avatar state. **Superseded by Requirement 34.54:** the Spatial_Context is a short text note with the Pointed_Device name and the registered device names with on/off state, with no coordinates, Surfaces, or Avatar block.
 - **Response_Contract**: The structured Tier_2 response shape `{speech, emotion, animation, action:{type,target,params}}`.
 - **Voice_Library**: The shipped set of pre-generated compressed voice lines.
-- **Voice_Manifest**: The text file listing every voice line and its category.
+- **Voice_Manifest**: The text file listing every voice line and its category. **Superseded in part by Requirements 34.6 to 34.8:** every line also carries one Situation_Tag, and the Persona selects lines by Situation_Tag.
 - **Voice_Script**: The dev-time script that generates the Voice_Library from the Voice_Manifest.
 - **Speech_Output**: The Capri_App component that selects among the three speech output tiers.
 - **Speech_Bubble**: A floating text bubble near the Avatar, accompanied by a short chirp sound.
@@ -87,13 +87,18 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 - **Demo_Path**: The scripted 2-minute sequence that demonstrates the full Capri loop.
 - **Submission_Package**: The hosted playable link, the demo video, and the submission text.
 - **Boundaryless_Space**: The XR reference space that the Quest_Browser documents as running without the Quest room-scale boundary in passthrough sessions (expected to be `unbounded`, confirmed in task 33.1).
-- **HUD_Menu**: The world-fixed hand-operated menu that the user opens from the Wrist_Button and that holds the Status, Lights, Commands, Ask Hermes, Give Hermes a task, and Close tiles.
+- **HUD_Menu**: The world-fixed hand-operated menu that the user opens from the Wrist_Button and that holds the Status, Lights, Commands, Ask Hermes, Give Hermes a task, and Close tiles. **Superseded in part by Requirement 34.55:** the tiles are Status, Lights, Commands, Ask Hermes, and Close, with no Give Hermes a task tile.
 - **Wrist_Button**: The small glowing button shown on the non-dominant wrist while that palm faces the user, poked with the dominant index fingertip to open or close the HUD_Menu.
 - **Commands_Tile**: The HUD_Menu tile that lists every supported command phrase, grouped by Lights, Capri, and Hermes, generated from the phrase table.
 - **System_Keyboard**: The Meta Quest system keyboard shown on demand during an immersive session for text entry.
 - **Transcript_Bubble**: The small bubble above the Avatar that shows the listening state, the live transcript, and short voice failure reasons.
 - **Teach_Reticle**: The marker drawn where the teach pointer ray hits the room, marking the position a pinch captures.
 - **Comfort_Radius**: The personal-space radius of 0.5 m around the user's head inside which the Avatar steps aside.
+- **Situation_Tag**: The label on each Voice_Manifest line that names the one situation the line fits (for example greeting, idle, ignored, light_ack, light_success, light_fail, toggle_tease, hermes_thinking, hermes_done, hermes_fail, timer, generic_error).
+- **Hermes_Session**: The single Hermes conversation that holds every Ask Hermes message of one page load or AR launch, identified by one random session id held in memory only.
+- **Thinking_Indicator**: The small three-dot pulsing indicator above the Avatar that shows while a Hermes request is pending.
+- **Loading_Screen**: The full-page loading state of the Entry_Page, with a progress bar and in-character copy, shown while the application, the Avatar model, and the Voice_Library load.
+- **Minimum_Ready**: The point at which the application code, the Avatar model, and the Voice_Library have loaded, so that "Enter AR" can be enabled. The Vosk model is not part of Minimum_Ready.
 
 ## Requirements
 
@@ -258,7 +263,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 
 1. WHEN a move_to request names a Surface, THE Avatar SHALL walk or float to a position on that Surface.
 2. WHEN a sit_on request names a detected table or couch Surface, THE Avatar SHALL move to that Surface and sit on or at it.
-3. WHEN a perch request names a detected Surface, THE Avatar SHALL perch on the edge of that Surface.
+3. WHEN a perch request names a detected Surface, THE Avatar SHALL perch on the edge of that Surface. **Superseded in part by Requirement 34.31:** perch is no longer a separate user command.
 4. WHEN a look_at request names a target position, THE Procedural_Animator SHALL orient the Avatar's head and eyes toward the target.
 5. WHEN a point_at request names a target position, THE Procedural_Animator SHALL extend the Avatar's arm and index finger toward the target.
 6. THE Capri_App SHALL implement Step 3 using the capabilities confirmed as working in the Spike_Report.
@@ -325,11 +330,11 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 #### Acceptance Criteria
 
 1. THE STT_Engine SHALL use vosk-browser (WASM) with a small English model and no other speech recognition service.
-2. THE Grammar_Builder SHALL build the restricted grammar dynamically from the following phrase groups: command verbs (turn on, turn off, dim, brighten, set to a colour), deictic words (that, this, it, the one I'm pointing at), registered device names, avatar commands (come here, sit on the desk, look at, point at, remember this as a name, set a timer for a number of minutes, go away), and wake and chat phrases.
+2. THE Grammar_Builder SHALL build the restricted grammar dynamically from the following phrase groups: command verbs (turn on, turn off, dim, brighten, set to a colour), deictic words (that, this, it, the one I'm pointing at), registered device names, avatar commands (come here, sit on the desk, look at, point at, remember this as a name, set a timer for a number of minutes, go away), and wake and chat phrases. **Superseded in part by Requirements 34.28 to 34.33 and 34.58 to 34.60:** the avatar commands are reduced to the Requirement 34.32 command set, and chat phrases are replaced by the "ask hermes" and greeting phrases.
 3. THE Grammar_Builder SHALL include the token "[unk]" in the grammar.
 4. WHEN a device is added to the Device_Registry, THE Grammar_Builder SHALL rebuild the grammar within 1 s.
 5. WHEN a device is renamed in the Device_Registry, THE Grammar_Builder SHALL rebuild the grammar within 1 s.
-6. WHEN the user pinches with the non-dominant hand, THE Capri_App SHALL start Push_To_Talk.
+6. WHEN the user pinches with the non-dominant hand, THE Capri_App SHALL start Push_To_Talk. **Superseded in part by Requirements 34.1 to 34.5:** the pinch starts Push_To_Talk only after it has been held for at least 2 frames with the hand tracked.
 7. WHEN the user pokes the floating mic orb, THE Capri_App SHALL start Push_To_Talk. **Superseded by Requirement 33.23.**
 8. WHILE Push_To_Talk is active, THE Transcript_Panel SHALL show the live transcript. **Superseded by Requirements 33.24 and 33.25.**
 9. WHEN Push_To_Talk ends, THE Transcript_Panel SHALL show the final transcript. **Superseded by Requirements 33.25 and 33.26.**
@@ -357,17 +362,17 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 #### Acceptance Criteria
 
 1. THE Capri_App SHALL include no runtime text-to-speech dependency.
-2. THE Voice_Library SHALL contain lines in each of the categories greeting, confirm, quip, error, tease, celebrate, thinking, and task-complete.
-3. THE Voice_Library SHALL contain between 5 and 10 variants in each category.
+2. THE Voice_Library SHALL contain lines in each of the categories greeting, confirm, quip, error, tease, celebrate, thinking, and task-complete. **Superseded in part by Requirements 34.6 to 34.8:** the Voice_Library is organised by Situation_Tag, and the Persona selects only lines whose Situation_Tag matches the request.
+3. THE Voice_Library SHALL contain between 5 and 10 variants in each category. **Superseded in part by Requirement 34.9:** the 5 to 10 variants apply to each Situation_Tag that a Persona request uses.
 4. THE Voice_Library SHALL be shipped as compressed audio.
-5. THE repository SHALL contain a Voice_Manifest that lists each voice line with its category.
+5. THE repository SHALL contain a Voice_Manifest that lists each voice line with its category. **Superseded in part by Requirement 34.6:** each line also lists its Situation_Tag.
 6. THE Voice_Script SHALL generate every Voice_Library audio file from the Voice_Manifest at development time.
 7. THE Voice_Script SHALL run only at development time and SHALL NOT ship in the runtime bundle.
 8. WHEN the Persona selects a line available in the Voice_Library, THE Speech_Output SHALL play that line from the Voice_Library (tier 1).
 9. WHERE the capability flag `ttsUsable` is true, WHEN the Persona needs dynamic text not available in the Voice_Library, THE Speech_Output SHALL speak the text with speechSynthesis (tier 2). On the Quest_Browser the flag is false because `speechSynthesis` is missing, so tier 2 is disabled and is a no-op.
 10. WHEN the Persona needs dynamic text not available in the Voice_Library and tier 2 is disabled or unavailable, THE Speech_Output SHALL show the text in a Speech_Bubble and play a short chirp (tier 3). This includes dynamic Hermes replies on the Quest_Browser.
 11. WHILE the Avatar is speaking audio from the Voice_Library, THE Procedural_Animator SHALL drive the Avatar's mouth expression from the audio amplitude.
-12. WHEN the Persona selects a line from a category, THE Speech_Output SHALL avoid repeating the previously played variant of that category.
+12. WHEN the Persona selects a line from a category, THE Speech_Output SHALL avoid repeating the previously played variant of that category. **Superseded by Requirement 34.12:** the no-repeat rule applies within each Situation_Tag.
 13. THE Procedural_Animator SHALL NOT drive a synthetic mouth flap for tier 2 speech.
 14. WHILE the Speech_Bubble is displayed for tier 3 text, THE Avatar SHALL play the speaking gesture without a mouth movement synchronised to audio.
 
@@ -380,7 +385,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 1. THE Tier_1 components SHALL run fully on the headset with no network call.
 2. THE Intent_Parser SHALL parse intents deterministically from the restricted grammar.
 3. THE Tier_1 SHALL resolve spatial context from the Pointed_Device, the gaze target, and the detected Surfaces.
-4. THE Avatar SHALL provide the native abilities move_to(surface), sit_on(surface), perch, look_at, point_at, remember_place(name), and timers and reminders.
+4. THE Avatar SHALL provide the native abilities move_to(surface), sit_on(surface), perch, look_at, point_at, remember_place(name), and timers and reminders. **Superseded in part by Requirement 34.31:** perch is not offered as a separate command.
 5. WHEN the user says "remember this as" followed by a name, THE Capri_App SHALL store the pointed-at or gazed-at position under that name through remember_place.
 6. WHEN the user says "set a timer for" followed by a number of minutes, THE Capri_App SHALL start a timer for that number of minutes.
 7. WHEN a timer expires, THE Avatar SHALL announce the expiry with a notification animation and a spoken or bubble line.
@@ -416,7 +421,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 2. BEFORE any Hermes_Client code is written, THE developer SHALL ask the user for the Hermes endpoint, authentication, and one working example call.
 3. THE Capri_App SHALL contain no invented Hermes endpoint, credential, or example call.
 4. THE developer SHALL record the confirmed Hermes integration surface in a written note in the repository.
-5. WHEN the user requests a long-running task such as "watch X", "run my evening routine", or "research Y and tell me when done", THE Avatar SHALL acknowledge the request.
+5. WHEN the user requests a long-running task such as "watch X", "run my evening routine", or "research Y and tell me when done", THE Avatar SHALL acknowledge the request. **Superseded in part by Requirement 34.58:** task phrases are no longer routed to Hermes. Only Ask Hermes reaches Hermes.
 6. WHEN a Hermes task starts, THE Task_Panel SHALL appear and show task progress.
 7. THE Hermes_Client SHALL receive task status through the transport the confirmed Hermes surface supports: SSE, WebSocket, or polling.
 8. WHILE a Hermes task is running, THE Avatar SHALL play idle playful animations.
@@ -431,10 +436,10 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 
 #### Acceptance Criteria
 
-1. WHERE Hermes is connected, THE Hermes_Client SHALL route free-form conversation to Hermes.
+1. WHERE Hermes is connected, THE Hermes_Client SHALL route free-form conversation to Hermes. **Superseded by Requirements 34.35 and 34.58:** Hermes is reached only through Ask Hermes, and every Ask Hermes request uses one run path.
 2. WHERE the confirmed Hermes surface supports structured responses, THE Hermes_Client SHALL request responses in the Response_Contract shape `{speech, emotion, animation, action:{type,target,params}}`.
-3. WHEN the Hermes_Client sends a request, THE Hermes_Client SHALL include a Spatial_Context object containing the Pointed_Device, the gaze target, the device list with states, the detected Surfaces, and the Avatar state.
-4. THE Spatial_Context SHALL be compact, with the content limited to those five elements.
+3. WHEN the Hermes_Client sends a request, THE Hermes_Client SHALL include a Spatial_Context object containing the Pointed_Device, the gaze target, the device list with states, the detected Surfaces, and the Avatar state. **Superseded by Requirement 34.54.**
+4. THE Spatial_Context SHALL be compact, with the content limited to those five elements. **Superseded by Requirement 34.54.**
 5. WHEN a Response_Contract response is received, THE Capri_App SHALL play the named emotion and animation and speak the speech text.
 6. WHEN a Response_Contract response contains an action, THE Capri_App SHALL validate that the action type is a supported Avatar ability or device action before executing it.
 7. IF the action type is not supported, THEN THE Capri_App SHALL ignore the action and THE Persona SHALL state in character that the action is not possible.
@@ -463,7 +468,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 
 1. THE Persona SHALL present Capri as a playful, teasing, confident hacker-girl who treats the smart home as a system she is "jacking into", with a warm and helpful tone.
 2. THE Persona SHALL limit every line to a maximum of 2 short sentences.
-3. IF a line exceeds 2 sentences, THEN THE Capri_App SHALL truncate the line to the first 2 sentences before display or speech.
+3. IF a line exceeds 2 sentences, THEN THE Capri_App SHALL truncate the line to the first 2 sentences before display or speech. **Superseded in part by Requirement 34.39:** the text of a Hermes reply is limited by length (280 characters) instead of by sentence count.
 4. THE Persona SHALL use light slang and playful jabs that are not mean.
 5. WHEN Capri performs an action, THE Persona SHALL state what Capri did.
 6. IF the user's request does not identify a single device, THEN THE Persona SHALL ask which device is meant while the Avatar looks at the candidate devices.
@@ -553,7 +558,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 1. THE Capri_App SHALL display a Status_Indicator for Home Assistant, for Hermes, and for the current mode (Mock_Mode or Live_Mode). **Superseded in part by Requirements 33.35 and 33.45:** the indicators are shown in the HUD_Menu Status tile instead of always-visible chips.
 2. WHEN an integration's connection state changes, THE Capri_App SHALL update the corresponding Status_Indicator within 0.5 s.
 3. THE Status_Indicator SHALL distinguish at least the states connected, connecting, failed, and not configured.
-4. WHERE Live_Mode is selected and required credentials are missing, THE Capri_App SHALL remain in Mock_Mode and display which credential is missing.
+4. WHERE Live_Mode is selected and required credentials are missing, THE Capri_App SHALL remain in Mock_Mode and display which credential is missing. **Superseded in part by Requirement 34.22:** Live_Mode is derived from the saved credentials, and an incomplete credential set keeps Mock_Mode and names the missing credential.
 5. WHEN an integration fails, THE Persona SHALL deliver an in-character failure message for that integration.
 6. WHEN the user requests a connection test, THE Capri_App SHALL report the test result for each configured integration.
 
@@ -665,7 +670,7 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 15. THE point capture SHALL return a capture point whose along-ray distance from the fingertip is greater than 0.05 m.
 16. IF the pointing ray hits no surface, THEN THE Capri_App SHALL show the Teach_Reticle at 2.0 m along the ray together with the Nearer and Farther controls.
 17. WHILE in Mock_Mode, THE Capri_App SHALL run with no AgentBackend, and THE Hermes Status_Indicator SHALL read "Not configured".
-18. WHILE Hermes is not connected, WHEN the user makes a Tier_2 request (a task phrase, an Ask Hermes prompt, or typed chat), THE Persona SHALL reply with one in-character line stating that Hermes is not connected and can be added on the Setup_Page.
+18. WHILE Hermes is not connected, WHEN the user makes a Tier_2 request (a task phrase, an Ask Hermes prompt, or typed chat), THE Persona SHALL reply with one in-character line stating that Hermes is not connected and can be added on the Setup_Page. **Superseded in part by Requirements 34.58 and 34.59:** the not-connected line is given only for Ask Hermes.
 19. THE Commands_Tile SHALL contain no one-tap entry that starts the evening routine task.
 20. WHERE Hermes is connected in Live_Mode, THE Task_Panel SHALL show task progress and approvals as specified in Requirement 19.
 21. WHILE the Avatar is visible, THE Procedural_Animator SHALL keep the Avatar's hair hanging downward from the head and settled at rest within 2 s after the Avatar's head stops moving.
@@ -691,22 +696,97 @@ Work proceeds in strict order: Milestone 0 (feasibility spike), then Steps 1 to 
 41. THE HUD_Menu SHALL be operable by fingertip poke and by ray-pinch.
 42. IF the HUD_Menu receives no interaction for 30 s, THEN THE Capri_App SHALL close the HUD_Menu.
 43. WHEN a HUD_Menu tile starts a flow, THE Capri_App SHALL close the HUD_Menu.
-44. THE HUD_Menu SHALL contain the tiles Status, Lights, Commands, Ask Hermes, Give Hermes a task, and Close.
+44. THE HUD_Menu SHALL contain the tiles Status, Lights, Commands, Ask Hermes, Give Hermes a task, and Close. **Superseded by Requirement 34.55.**
 45. WHEN the user opens the Status tile, THE HUD_Menu SHALL show the mode, Home Assistant, Hermes, and voice Status_Indicators.
 46. WHEN the user opens the Lights tile, THE HUD_Menu SHALL offer "Teach a light", "Re-teach lights", and the list of registered lights.
 47. WHEN a live Hermes task runs, THE Capri_App SHALL show the Task_Panel and its approval buttons while the HUD_Menu is closed.
 48. THE Capri_App SHALL keep the loading card and the hand-lost panel behaviour unchanged by the HUD_Menu.
-49. THE Commands_Tile SHALL list every command type the grammar supports, grouped as Lights, Capri, and Hermes, with the exact phrase to say on each row.
+49. THE Commands_Tile SHALL list every command type the grammar supports, grouped as Lights, Capri, and Hermes, with the exact phrase to say on each row. **Superseded in part by Requirements 34.32 and 34.56:** the Commands_Tile lists the Lights and Capri groups only, with no Hermes group, no perch row, and one table-sitting row.
 50. THE Commands_Tile SHALL build the list from the phrase table, so that every command type in the phrase table appears in the list.
 51. WHEN the user taps a Commands_Tile row whose command needs no parameter, THE Capri_App SHALL run that command through the same text-processing path as speech.
-52. WHEN the user activates a text-entry tile, THE Capri_App SHALL open the System_Keyboard.
-53. WHEN the user submits text through the System_Keyboard, THE Intent_Parser SHALL process that text as a recognised result.
+52. WHEN the user activates a text-entry tile, THE Capri_App SHALL open the System_Keyboard. **Superseded in part by Requirement 34.65:** the System_Keyboard opens only for Ask Hermes.
+53. WHEN the user submits text through the System_Keyboard, THE Intent_Parser SHALL process that text as a recognised result. **Superseded by Requirement 34.65:** typed text is no longer processed as a Capri command.
 54. IF the System_Keyboard is unsupported in the immersive session, THEN THE HUD_Menu SHALL hide the text-entry tiles and show a line stating that text entry is unavailable.
-55. WHILE Hermes is connected, WHEN the user submits text from the Ask Hermes tile, THE Hermes_Client SHALL send the text as a chat request and THE Speech_Output SHALL show the reply in the Avatar's Speech_Bubble.
-56. WHILE Hermes is connected, WHEN the user submits text from the Give Hermes a task tile, THE Hermes_Client SHALL start a long-running task and THE Task_Panel SHALL show the task steps and approvals.
+55. WHILE Hermes is connected, WHEN the user submits text from the Ask Hermes tile, THE Hermes_Client SHALL send the text as a chat request and THE Speech_Output SHALL show the reply in the Avatar's Speech_Bubble. **Superseded by Requirements 34.35 and 34.39:** Ask Hermes uses one run path and shows the final text in the Speech_Bubble.
+56. WHILE Hermes is connected, WHEN the user submits text from the Give Hermes a task tile, THE Hermes_Client SHALL start a long-running task and THE Task_Panel SHALL show the task steps and approvals. **Superseded by Requirement 34.55:** the Give Hermes a task tile is removed, and Ask Hermes covers every Hermes request.
 57. WHEN the user says "ask hermes", THE Capri_App SHALL open the Ask Hermes prompt with the System_Keyboard.
-58. WHILE Hermes is not connected, THE Ask Hermes and Give Hermes a task tiles SHALL show the label "Set up Hermes on the 2D page".
+58. WHILE Hermes is not connected, THE Ask Hermes and Give Hermes a task tiles SHALL show the label "Set up Hermes on the 2D page". **Superseded by Requirement 34.59:** only the Ask Hermes tile shows the label.
 59. THE Setup_Page Hermes section SHALL contain one plain sentence stating what Hermes does in Capri.
 60. THE Mock_Mode Demo_Path SHALL contain no "run my evening routine" beat and SHALL use a Commands_Tile beat or a spatial beat in its place.
 61. THE README, Demo_Path, demo video plan, submission documents, and animation clips note SHALL describe the HUD_Menu, the Commands_Tile, the System_Keyboard, Ask Hermes and Give Hermes a task, the teach pointer, the Boundaryless_Space, and the Comfort_Radius behaviour, and SHALL describe the mic orb, the teach orb, and the Mock_Mode scripted Hermes routine as removed.
 62. WHEN the docs change, THE repository smoke checks (`npm run check`) SHALL confirm that every README link resolves.
+
+### Requirement 34: Headset round 2 fixes [POST-MVD]
+
+**User Story:** As a user testing Capri on the Quest a second time, I want push-to-talk that only runs when I ask for it, voice lines that fit the moment, a clean entry page with a visible loading state, reliable spatial commands, one dependable way to talk to Hermes, and a simpler HUD, so that Capri feels polished and predictable.
+
+#### Acceptance Criteria
+
+1. WHILE the joints of a hand are untracked, THE Capri_App SHALL report that hand as not pinching.
+2. IF every joint position of a hand is all-zero, contains a NaN value, or is identical to every other joint position, THEN THE Capri_App SHALL treat that hand as untracked.
+3. WHEN tracking of the non-dominant hand is lost while Push_To_Talk is active, THE Capri_App SHALL end Push_To_Talk within 0.1 s, release the microphone capture, and discard the unfinished utterance without executing a command from it.
+4. WHEN tracking of the non-dominant hand returns, THE Capri_App SHALL start Push_To_Talk only after a new pinch begins following the return of tracking.
+5. WHEN the non-dominant hand pinches, THE Capri_App SHALL start Push_To_Talk only after the pinch has been held for at least 2 consecutive frames with the hand tracked.
+6. THE Voice_Manifest SHALL assign every voice line exactly one Situation_Tag.
+7. THE Voice_Manifest SHALL define a closed set of Situation_Tags that contains greeting, idle, ignored, light_ack, light_success, light_fail, toggle_tease, hermes_thinking, hermes_done, hermes_fail, timer, and generic_error, plus one Situation_Tag for every other Persona request kind that plays a library line.
+8. WHEN the Persona handles a request, THE Persona SHALL select the voice line only from the lines whose Situation_Tag equals the situation of that request.
+9. THE Voice_Library SHALL contain between 5 and 10 variants for every Situation_Tag that a Persona request uses.
+10. IF a voice line mentions a device, a light, or Hermes while its Situation_Tag is not a situation about that subject, THEN THE Voice_Manifest validator SHALL reject the manifest.
+11. THE Voice_Manifest SHALL keep every line to at most 2 short sentences and SHALL keep the claims tag on every line that states an action was performed.
+12. WHEN the Persona selects a line for a Situation_Tag, THE Speech_Output SHALL avoid repeating the previously played variant of that Situation_Tag.
+13. WHEN the developer runs the Voice_Script, THE Voice_Script SHALL generate every Voice_Library audio file and the loudness gain index from the Voice_Manifest with the Piper voice en_US-kristin-medium.
+14. THE Entry_Page SHALL show the title "Capri", a one-line pitch, a primary "Enter AR" action, a status row for the voice model, the microphone, and the mode, and the "Connect your own home" section collapsed by default.
+15. THE Entry_Page SHALL render without horizontal scrolling at every viewport width from 360 px to 1280 px, with every input and button at least 44 px tall.
+16. THE Entry_Page SHALL use a dark colour scheme with a text contrast ratio of at least 4.5:1 and SHALL load no UI framework.
+17. WHEN the Entry_Page first paints, THE Entry_Page SHALL show the Loading_Screen with a progress bar and in-character copy.
+18. WHILE the application, the Avatar model, and the Voice_Library are loading, THE Loading_Screen progress bar SHALL show the combined loaded fraction of the three.
+19. WHEN Minimum_Ready is reached, THE Entry_Page SHALL fade out the Loading_Screen within 0.5 s and SHALL enable the "Enter AR" action without waiting for the Vosk model.
+20. IF the application, the Avatar model, or the Voice_Library fails to load, THEN THE Loading_Screen SHALL show the failure reason and a retry action.
+21. WHILE the Avatar is not yet visible in the immersive session, THE Capri_App SHALL keep the in-session loading card visible.
+22. WHEN the user saves a complete credential set for Home Assistant, for Hermes, or for both, THE Capri_App SHALL switch to Live_Mode without a separate Live_Mode switch.
+23. WHEN the user activates forget credentials, THE Capri_App SHALL switch to Mock_Mode.
+24. WHEN the mode changes, THE Entry_Page SHALL update the mode badge within 0.5 s.
+25. WHEN the user says "sit on the table" and a table-class Surface that passes the walkable-top check and the room check is detected, THE Avatar SHALL sit on that Surface on every request in a session, including repeated requests and requests that follow "come here".
+26. WHEN the Avatar is sitting and the user gives a "come here", "go away", or sit command, THE Avatar SHALL release the sitting posture and perform the new command.
+27. IF no table-class Surface passes the walkable-top check and the room check, THEN THE Persona SHALL say in character that no table was found.
+28. THE Intent_Parser SHALL provide one command for sitting on a table-class Surface, with the phrase "sit on the table".
+29. WHERE accepting "sit on the desk" adds no entry to the Vosk grammar fragments, THE Intent_Parser SHALL resolve "sit on the desk" to the same intent as "sit on the table".
+30. WHERE the couch resolves as a Surface distinct from the table-class Surfaces, THE Intent_Parser SHALL provide the command "sit on the couch".
+31. THE Intent_Parser SHALL provide no separate perch command, and THE Commands_Tile SHALL list exactly one entry for sitting on a table-class Surface.
+32. THE command set SHALL consist of: turn on and turn off (with "that" and with a light name), dim, brighten, set to a colour, come here, go away, sit on the table, sit on the couch, look at me, point at that, remember this as a name, set a timer for a number of minutes, ask hermes, and the greeting phrases.
+33. THE phrase table SHALL contain no phrase outside the command set in criterion 34.32, no two phrases that resolve to the same intent other than the alias in criterion 34.29, and no built-in "remember this as" name that the task report does not justify.
+34. WHEN the STT_Engine returns a multi-word hypothesis for a short command, THE Intent_Parser SHALL keep treating the result as low confidence as specified in Requirement 15.24.
+35. WHEN the user submits Ask Hermes text while Hermes is connected, THE Hermes_Client SHALL send the text as one run request to the runs endpoint and follow the run event stream, for every request, with no separate chat mode and task mode.
+36. THE Hermes_Client SHALL include the Persona override in the instructions of every run request.
+37. WHEN the run event stream reports a step or an approval request, THE Capri_App SHALL show the Task_Panel.
+38. WHILE a run has reported no step and no approval request, THE Capri_App SHALL show no Task_Panel.
+39. WHEN a run completes with output text, THE Speech_Output SHALL show the plain text in the Speech_Bubble, trimmed at a word boundary to at most 280 characters.
+40. THE Hermes_Client SHALL exclude chain-of-thought text and reasoning_content from every text that Capri shows or speaks.
+41. WHEN the output of a run is a valid Response_Contract, THE Capri_App SHALL play the named emotion and animation and SHALL gate any action as specified in Requirements 20.5 to 20.7.
+42. THE Hermes_Client SHALL generate one Hermes_Session id with `crypto.randomUUID` at each page load and at each AR launch, SHALL hold the id in memory only, and SHALL write the id to no storage, URL, or log.
+43. THE Hermes_Client SHALL send the Hermes_Session id with every request through the mechanism that the Hermes source verifies.
+44. WHILE the Hermes server keeps the conversation history of the Hermes_Session, THE Hermes_Client SHALL send only the new user message with each request.
+45. WHEN the page reloads or a new AR session launches, THE Hermes_Client SHALL start a new Hermes_Session.
+46. THE Hermes_Client SHALL apply only a connect timeout to opening a request and SHALL apply no idle timeout and no total timeout to a run.
+47. WHEN the user cancels a pending Hermes request, THE Hermes_Client SHALL abort the request.
+48. IF the run event stream drops, THEN THE Hermes_Client SHALL reconnect and resume from the last received event sequence number.
+49. WHILE a Hermes reply is slow or long, THE Capri_App SHALL keep the Hermes connection state unchanged.
+50. IF the Hermes health check or connection test fails with an authentication, network, or CORS error, THEN THE Capri_App SHALL set the Hermes connection state to failed.
+51. WHEN a session starts, and before each send while the Hermes connection state is failed, THE Capri_App SHALL test the Hermes connection.
+52. WHILE the Hermes connection state is failed and the page is visible, THE Capri_App SHALL test the Hermes connection every 30 s.
+53. WHEN a Hermes connection test succeeds, THE Capri_App SHALL set the Hermes connection state to connected and SHALL update the Setup_Page status and the HUD_Menu Hermes chip within 0.5 s.
+54. THE Spatial_Context SHALL be a text note of at most 1024 characters that contains only the Pointed_Device name, when one exists, and the registered device names with their on or off state, with no coordinates, Surfaces, Avatar state, or secrets.
+55. THE HUD_Menu SHALL contain the tiles Status, Lights, Commands, Ask Hermes, and Close.
+56. THE Commands_Tile SHALL list the Lights and Capri groups only, with no Type button, no Hermes section, and no Hermes sample commands.
+57. WHEN the user activates the Ask Hermes tile or says "ask hermes", THE Capri_App SHALL open the System_Keyboard and SHALL send the submitted text through the run path in criterion 34.35.
+58. THE Capri_App SHALL send text to Hermes only through Ask Hermes and SHALL answer free-form chat phrases, typed text elsewhere, and task phrases with the Tier_1 fallback line.
+59. WHILE Hermes is not connected, THE Ask Hermes tile SHALL show the label "Set up Hermes on the 2D page", and WHEN the user asks Hermes, THE Persona SHALL say the not-connected line.
+60. WHEN the user says "hi", "hello", "hey capri", or a similar greeting, THE Capri_App SHALL play one greeting-situation voice line and a wave animation and SHALL send nothing to Hermes.
+61. WHILE a Hermes request is pending, THE Capri_App SHALL show the Thinking_Indicator above the Avatar as three pulsing dots.
+62. THE Thinking_Indicator SHALL stack with the Transcript_Bubble and the Speech_Bubble without overlapping either, SHALL use unlit materials, and SHALL update in place with no per-frame allocation.
+63. WHILE a Hermes request is pending, THE Ask Hermes tile SHALL show Cancel, and WHEN the user activates Cancel, THE Capri_App SHALL abort the request.
+64. WHEN a Hermes request ends with a reply, a failure, or a cancel, THE Capri_App SHALL hide the Thinking_Indicator within 0.5 s.
+65. THE Capri_App SHALL open the System_Keyboard only for Ask Hermes and SHALL provide no text entry for Capri commands.
+66. THE README, Demo_Path, demo video plan, submission documents, Hermes integration note, voice engine note, comfort check, and animation clips note SHALL describe the single Ask Hermes entry, the Hermes_Session, the absence of a reply timeout, the reconnect behaviour, the reduced Spatial_Context, the HUD_Menu tiles, the command list changes, the situational voice lines, the Entry_Page, the Live_Mode auto-switch, and the push-to-talk fix.
+67. WHEN the docs change, THE repository smoke checks (`npm run build` and `npm run check`) SHALL pass and every README link SHALL resolve.
+68. THE submission checklist SHALL list the new, modified, and deleted files with their `git add -A` commands.

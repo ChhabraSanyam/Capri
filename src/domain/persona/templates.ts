@@ -1,7 +1,7 @@
 /**
  * Banter templates (task 13.7, Requirements 17.8, 22.1, 22.2, 22.4). Each context kind has 3 to 6
  * `templates`. A template may hold slots such as `{device}`. Some contexts also name a Voice_Library
- * pool: when the manifest has those lines, the Banter engine plays a library line (tier 1 audio)
+ * situation: when the manifest has those lines, the Banter engine plays a library line (tier 1 audio)
  * and the templates are only the fallback.
  *
  * Tone: playful, teasing, confident hacker-girl who "jacks into" the house. Light slang, never
@@ -11,7 +11,7 @@
  * A slot value that already carries an article ("the table") is filled as is, so templates add no
  * article before `{surface}`.
  */
-import type { VoiceCategory, VoiceClaims } from '../speech/voice-manifest.js';
+import type { Situation, VoiceClaims } from '../speech/voice-manifest.js';
 import type { Emotion, GestureId } from '../animation-types.js';
 
 export type SlotName = 'device' | 'count' | 'surface' | 'minutes' | 'list' | 'label' | 'pct' | 'color' | 'min' | 'max';
@@ -37,17 +37,15 @@ export interface Template {
   readonly claims: VoiceClaims;
 }
 
-export interface LibraryPool {
-  readonly category: VoiceCategory;
-  /** Restrict the pool to these manifest line ids. All lines of the category when absent. */
-  readonly ids?: readonly string[];
-}
 
 export interface BanterContext {
   /** Dynamic lines. Three to six, or none for a context that only exists as a library line. */
   readonly templates: readonly Template[];
-  /** Voice_Library lines used first when the manifest has them. */
-  readonly library?: readonly LibraryPool[];
+  /**
+   * The Situation_Tag whose Voice_Library lines are used first when the manifest has them
+   * (Requirement 34.8). Only lines of exactly this situation are ever picked.
+   */
+  readonly situation?: Situation;
   readonly gesture?: GestureId;
   readonly emotion?: Emotion;
 }
@@ -77,7 +75,9 @@ export type BanterKind =
   | 'approval_requested'
   | 'success_light'
   | 'success_task'
-  | 'failure'
+  | 'failure_light'
+  | 'failure_task'
+  | 'failure_generic'
   | 'status_on'
   | 'status_off'
   | 'status_brightness'
@@ -90,7 +90,7 @@ function make(kind: string, claims: VoiceClaims, texts: readonly string[]): Temp
 
 export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
   greeting: {
-    library: [{ category: 'greeting' }],
+    situation: 'greeting',
     templates: make('greeting', 'neutral', [
       "Hey, it's me. Ready to hack the house?",
       'Hi! Capri online.',
@@ -100,7 +100,7 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     emotion: 'happy',
   },
   idle_ignored: {
-    library: [{ category: 'tease', ids: ['tease_03', 'tease_05', 'tease_06', 'tease_07'] }],
+    situation: 'ignored',
     templates: make('idle_ignored', 'neutral', [
       'Bored already? I can tell.',
       'Hello? Still here, you know.',
@@ -110,6 +110,7 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     emotion: 'annoyed',
   },
   toggle_repeat: {
+    situation: 'toggle_tease',
     templates: make('toggle_repeat', 'neutral', [
       '{count} flips on the {device} in a minute. Make up your mind.',
       'On, off, on, off. The {device} is getting dizzy.',
@@ -120,7 +121,9 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     gesture: 'tease',
     emotion: 'smug',
   },
+  // Without a label only: the library lines hold no minutes. A labelled reminder is dynamic text.
   timer_done: {
+    situation: 'timer',
     templates: make('timer_done', 'neutral', [
       "Time's up! Your timer for {minutes} just ran out.",
       'Ding! The timer you set for {minutes} is up.',
@@ -268,6 +271,7 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     emotion: 'neutral',
   },
   ask_repeat: {
+    situation: 'repeat',
     templates: make('ask_repeat', 'neutral', [
       "Say that again? I didn't catch it.",
       'That came through garbled. Say it again or tap a quick action.',
@@ -278,7 +282,7 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     emotion: 'neutral',
   },
   pending_light: {
-    library: [{ category: 'confirm' }],
+    situation: 'light_ack',
     templates: make('pending_light', 'ack', [
       'Working on it.',
       'On it. Hacking the {device}.',
@@ -288,7 +292,7 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
     emotion: 'neutral',
   },
   pending_task: {
-    library: [{ category: 'thinking' }],
+    situation: 'hermes_thinking',
     templates: make('pending_task', 'ack', ['Working on it.', 'On it. Give me a moment.', 'Hold on, digging in.']),
     gesture: 'none',
     emotion: 'neutral',
@@ -307,19 +311,31 @@ export const BANTER_CONTEXTS: Readonly<Record<BanterKind, BanterContext>> = {
   // Lead lines of a result. The dynamic status line that follows carries the facts, so these have
   // no fallback templates: without library lines only the status line is shown.
   success_light: {
-    library: [{ category: 'quip' }, { category: 'celebrate' }],
+    situation: 'light_success',
     templates: [],
     gesture: 'celebrate',
     emotion: 'happy',
   },
   success_task: {
-    library: [{ category: 'task-complete' }],
+    situation: 'hermes_done',
     templates: [],
     gesture: 'celebrate',
     emotion: 'happy',
   },
-  failure: {
-    library: [{ category: 'error' }],
+  failure_light: {
+    situation: 'light_fail',
+    templates: [],
+    gesture: 'shrug',
+    emotion: 'sad',
+  },
+  failure_task: {
+    situation: 'hermes_fail',
+    templates: [],
+    gesture: 'shrug',
+    emotion: 'sad',
+  },
+  failure_generic: {
+    situation: 'generic_error',
     templates: [],
     gesture: 'shrug',
     emotion: 'sad',

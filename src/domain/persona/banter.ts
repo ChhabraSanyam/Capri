@@ -3,15 +3,16 @@
  * line with variation and keeps the memory of the user's recent actions.
  *
  * For a context kind it prefers a Voice_Library line (tier 1 audio, the manifest text is shown as
- * the bubble), and falls back to a dynamic template. The pick uses the shared `VariantPicker`, so a
- * kind never repeats the variant it used last time. Every line goes through `limitSentences(…, 2)`.
+ * the bubble), and falls back to a dynamic template. A library line comes only from the Situation_Tag
+ * of the kind (Requirement 34.8). The pick uses the shared `VariantPicker`, so a situation never
+ * repeats the variant it used last time (Requirement 34.12). Every line goes through `limitSentences(…, 2)`.
  *
  * The caller says which claims are acceptable (`allow`), so a pending call never gets a `done` line.
  */
 import type { Rng } from '../../app/rng.js';
 import { BANTER } from '../../config/constants.js';
 import { VariantPicker } from '../speech/variant-picker.js';
-import type { VoiceCategory, VoiceClaims, VoiceManifest } from '../speech/voice-manifest.js';
+import type { Situation, VoiceClaims, VoiceManifest } from '../speech/voice-manifest.js';
 import { ActionMemory, toggleCount, toggleRepeat, type ActionRecord } from './action-memory.js';
 import { BANTER_CONTEXTS, renderTemplate, type BanterKind, type Slots } from './templates.js';
 import { limitSentences } from './truncate.js';
@@ -27,7 +28,7 @@ interface Candidate {
   readonly id: string;
   readonly text: string;
   readonly claims: VoiceClaims;
-  readonly library?: { readonly id: string; readonly category: VoiceCategory };
+  readonly library?: { readonly id: string; readonly situation: Situation };
 }
 
 export class BanterEngine {
@@ -48,19 +49,19 @@ export class BanterEngine {
 
   /**
    * A line for `kind`, or undefined when no line with an allowed claim exists (for example a
-   * success lead line when the manifest has no `quip`, `celebrate`, or `task-complete` lines).
+   * success lead line when the manifest has no `light_success` lines).
    */
   line(kind: BanterKind, slots: Slots = {}, allow: (claims: VoiceClaims) => boolean = () => true): Utterance | undefined {
     const context = BANTER_CONTEXTS[kind];
     const library = this.libraryCandidates(kind).filter((c) => allow(c.claims));
     const pool: readonly Candidate[] = library.length > 0 ? library : context.templates.filter((t) => allow(t.claims));
-    const picked = this.picker.pick(kind, pool);
+    const picked = this.picker.pick(context.situation ?? kind, pool);
     if (picked === undefined) return undefined;
     const text = limitSentences(picked.library === undefined ? renderTemplate(picked.text, slots) : picked.text);
     return {
       text,
       claims: picked.claims,
-      ...(picked.library === undefined ? {} : { libraryId: picked.library.id, libraryCategory: picked.library.category }),
+      ...(picked.library === undefined ? {} : { libraryId: picked.library.id, librarySituation: picked.library.situation }),
       ...(context.gesture === undefined ? {} : { gesture: context.gesture }),
       ...(context.emotion === undefined ? {} : { emotion: context.emotion }),
     };
@@ -92,15 +93,13 @@ export class BanterEngine {
 
   private libraryCandidates(kind: BanterKind): Candidate[] {
     const manifest = this.manifest;
-    const pools = BANTER_CONTEXTS[kind].library;
-    if (manifest === undefined || pools === undefined) return [];
-    const out: Candidate[] = [];
-    for (const pool of pools) {
-      for (const line of manifest.categories[pool.category]) {
-        if (pool.ids !== undefined && !pool.ids.includes(line.id)) continue;
-        out.push({ id: line.id, text: line.text, claims: line.claims, library: { id: line.id, category: pool.category } });
-      }
-    }
-    return out;
+    const situation = BANTER_CONTEXTS[kind].situation;
+    if (manifest === undefined || situation === undefined) return [];
+    return manifest.situations[situation].map((line) => ({
+      id: line.id,
+      text: line.text,
+      claims: line.claims,
+      library: { id: line.id, situation },
+    }));
   }
 }

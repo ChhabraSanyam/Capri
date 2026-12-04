@@ -8,8 +8,8 @@ import { VariantPicker, pickVariant } from '../../src/domain/speech/variant-pick
 
 describe('selectTier', () => {
   it('plays canned lines from the library whatever the flag says', () => {
-    expect(selectTier({ libraryId: 'confirm_01' }, false)).toBe('library');
-    expect(selectTier({ libraryId: 'confirm_01' }, true)).toBe('library');
+    expect(selectTier({ libraryId: 'light_ack_01' }, false)).toBe('library');
+    expect(selectTier({ libraryId: 'light_ack_01' }, true)).toBe('library');
   });
 
   it('uses tts for dynamic text only when ttsUsable is true, else the bubble', () => {
@@ -27,17 +27,17 @@ describe('selectTier', () => {
 describe('variant picker', () => {
   const variants = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
 
-  it('never repeats the previous variant of a category', () => {
+  it('never repeats the previous variant of a situation', () => {
     const picker = new VariantPicker(createSeededRng(7));
     let previous = '';
     for (let i = 0; i < 200; i += 1) {
-      const picked = picker.pick('quip', variants);
+      const picked = picker.pick('light_success', variants);
       expect(picked?.id).not.toBe(previous);
       previous = picked?.id ?? '';
     }
   });
 
-  it('tracks categories independently and handles one or zero variants', () => {
+  it('tracks situations independently and handles one or zero variants', () => {
     const picker = new VariantPicker(createSeededRng(1));
     expect(picker.pick('x', [{ id: 'only' }])?.id).toBe('only');
     expect(picker.pick('x', [{ id: 'only' }])?.id).toBe('only');

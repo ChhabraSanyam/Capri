@@ -1,23 +1,24 @@
 /**
- * HUD_Menu layout and content (tasks 33.8 and 33.9, Requirements 33.44 to 33.46, 33.49 to 33.58). Pure.
+ * HUD_Menu layout and content (tasks 33.8, 33.9 and 34.6, Requirements 33.44 to 33.46, 33.49 to
+ * 33.58, 34.55, 34.56, 34.59, 34.63). Pure.
  *
  * A poke or ray pinch is turned into a button from `hudLayout`, not from UIKit, because IWER does not
  * deliver UI clicks and on-headset delivery is unverified (A6). The rectangles come from the same
  * `HUD_MENU` numbers as `public/ui/hud-menu.uikitml`, and `tests/unit/hud-view.test.ts` checks the
  * two agree. Coordinates are metres in the panel frame: origin at the centre, +x right, +y up.
  *
- * Layout, top to bottom: a title row, two rows of three tiles (Status, Lights, Commands; Ask Hermes,
- * Give Hermes a task, Close), then a content area whose buttons depend on the tile:
+ * Layout, top to bottom: a title row, two rows of tiles (Status, Lights, Commands; then Ask Hermes,
+ * which is two columns wide, and Close), then a content area whose buttons depend on the tile:
  * - Status: none (the chips are display only).
  * - Lights: Teach a light and Re-teach lights (Re-teach only while a light exists).
- * - Commands (task 33.9): a bar with the Lights, Capri and Hermes group tabs, previous and next page,
- *   and Type a command, above four rows of the command catalog. Only rows that run on a tap
- *   (`runText`) are buttons in the layout.
+ * - Commands: a bar with the Lights and Capri group tabs and previous and next page, above four rows
+ *   of the command catalog. Only rows that run on a tap (`runText`) are buttons in the layout. There
+ *   is no Hermes group and no Type button (task 34.6).
  *
- * Text entry (task 33.9): without the System_Keyboard (Requirement 33.54) the Ask Hermes and Give
- * Hermes a task tiles and Type a command are not in the layout, and the menu shows a note in their
- * place. While Hermes is not connected the two Hermes tiles read "Set up Hermes on the 2D page"
- * (Requirement 33.58); they stay pressable so Capri can say so.
+ * Ask Hermes (task 34.6) is the only Hermes entry. Without the System_Keyboard (Requirement 33.54)
+ * the tile is not in the layout, and the menu shows a note in its place. While Hermes is not
+ * connected the tile reads "Set up Hermes on the 2D page" (Requirement 34.59); it stays pressable so
+ * Capri can say so. While a request is pending the tile reads "Cancel" (Requirement 34.63).
  */
 import { HUD_MENU, VOICE_UI } from '../../config/constants.js';
 import {
@@ -39,13 +40,14 @@ export const HUD_TILE_BUTTONS: readonly { readonly id: HudTileId; readonly label
   { id: 'lights', label: 'Lights' },
   { id: 'commands', label: 'Commands' },
   { id: 'ask', label: 'Ask Hermes' },
-  { id: 'task', label: 'Give Hermes a task' },
   { id: 'close', label: 'Close' },
 ];
 
-/** The Hermes tiles' label while Hermes is not connected (Requirement 33.58). */
+/** The Ask Hermes tile's label while Hermes is not connected (Requirement 34.59). */
 export const HERMES_SETUP_HINT = 'Set up Hermes on the 2D page';
-/** Shown in place of the text-entry tiles when the System_Keyboard is unsupported (Requirement 33.54). */
+/** The Ask Hermes tile's label while a request is pending (Requirement 34.63). */
+export const HERMES_CANCEL_LABEL = 'Cancel';
+/** Shown in place of the Ask Hermes tile when the System_Keyboard is unsupported (Requirement 33.54). */
 export const TEXT_ENTRY_UNAVAILABLE = 'Text entry is not available here';
 /** The default title-row hint. */
 export const HUD_DEFAULT_HINT = 'Closes after 30 s untouched';
@@ -55,7 +57,6 @@ export const HUD_TEACH_ID = 'hud-teach';
 export const HUD_RETEACH_ID = 'hud-reteach';
 export const HUD_CMD_PREV_ID = 'hud-cmd-prev';
 export const HUD_CMD_NEXT_ID = 'hud-cmd-next';
-export const HUD_CMD_TYPE_ID = 'hud-cmd-type';
 const GROUP_PREFIX = 'hud-cmd-group-';
 const ROW_PREFIX = 'hud-cmd-row-';
 
@@ -115,14 +116,17 @@ const left = -HUD_SIZE_UNITS.width / 2 + H.paddingUnits;
 const tilesTop = top - H.titleHeightUnits - H.gapUnits;
 const contentTop = tilesTop - 2 * H.tileHeightUnits - 2 * H.gapUnits;
 
+/** Tiles in the second row: Ask Hermes spans two columns, Close takes the third. */
 function tileCell(index: number): PanelCell {
-  const col = index % H.tileColumns;
-  const row = Math.floor(index / H.tileColumns);
-  const x = left + H.tileWidthUnits / 2 + col * (H.tileWidthUnits + H.gapUnits);
+  const id = HUD_TILE_BUTTONS[index]!.id;
+  const col = id === 'close' ? 2 : index % H.tileColumns;
+  const row = id === 'ask' || id === 'close' ? 1 : 0;
+  const span = id === 'ask' ? 2 : 1;
+  const w = span * H.tileWidthUnits + (span - 1) * H.gapUnits;
+  const x = left + w / 2 + col * (H.tileWidthUnits + H.gapUnits);
   const y = tilesTop - H.tileHeightUnits / 2 - row * (H.tileHeightUnits + H.gapUnits);
-  return cell(hudTileCellId(HUD_TILE_BUTTONS[index]!.id), x, y, H.tileWidthUnits, H.tileHeightUnits);
+  return cell(hudTileCellId(id), x, y, w, H.tileHeightUnits);
 }
-
 /** Content button at `slot` (row by row, two per row). */
 function contentCell(id: string, slot: number): PanelCell {
   const w = HUD_SIZE_UNITS.contentButtonW;
@@ -147,11 +151,6 @@ const TAB_CELLS: readonly PanelCell[] = COMMAND_GROUPS.map((g, i) =>
 const tabsEnd = COMMAND_GROUPS.length * (H.commandTabWidthUnits + H.gapUnits);
 const PREV_CELL = barCell(HUD_CMD_PREV_ID, tabsEnd, H.commandPageWidthUnits);
 const NEXT_CELL = barCell(HUD_CMD_NEXT_ID, tabsEnd + H.commandPageWidthUnits + H.gapUnits, H.commandPageWidthUnits);
-const TYPE_CELL = barCell(
-  HUD_CMD_TYPE_ID,
-  tabsEnd + 2 * (H.commandPageWidthUnits + H.gapUnits),
-  H.commandTypeWidthUnits,
-);
 const ROW_CELLS: readonly PanelCell[] = Array.from({ length: H.commandRowsPerPage }, (_, slot) => {
   const rowsTop = contentTop - H.commandBarHeightUnits - H.commandBarGapUnits;
   const y = rowsTop - H.commandRowHeightUnits / 2 - slot * (H.commandRowHeightUnits + H.commandRowGapUnits);
@@ -159,9 +158,7 @@ const ROW_CELLS: readonly PanelCell[] = Array.from({ length: H.commandRowsPerPag
 });
 
 const TILE_CELLS: readonly PanelCell[] = HUD_TILE_BUTTONS.map((_, i) => tileCell(i));
-const TILE_CELLS_NO_TEXT: readonly PanelCell[] = TILE_CELLS.filter(
-  (c) => c.id !== hudTileCellId('ask') && c.id !== hudTileCellId('task'),
-);
+const TILE_CELLS_NO_TEXT: readonly PanelCell[] = TILE_CELLS.filter((c) => c.id !== hudTileCellId('ask'));
 const TEACH_CELL = contentCell(HUD_TEACH_ID, 0);
 const RETEACH_CELL = contentCell(HUD_RETEACH_ID, 1);
 
@@ -204,7 +201,7 @@ export function commandsPage(catalog: readonly CommandRow[], group: CommandGroup
 export interface HudLayoutOptions {
   /** A light is registered, so Re-teach exists. Default true. */
   readonly hasLights?: boolean;
-  /** The System_Keyboard is available: the text-entry tiles and Type a command exist. Default true. */
+  /** The Ask Hermes tile exists: the System_Keyboard is available, or a request is pending. Default true. */
   readonly textEntry?: boolean;
   /** The Commands page on show, for the Commands tile. Without it the tile has no row buttons. */
   readonly commands?: CommandsPage;
@@ -220,7 +217,6 @@ export function hudLayout(tile: HudTile, options: HudLayoutOptions = {}): PanelL
   if (tile === 'status') return fixed.status;
   if (tile === 'lights') return (options.hasLights ?? true) ? fixed.lights : fixed.lightsEmpty;
   const cells: PanelCell[] = [...(textEntry ? TILE_CELLS : TILE_CELLS_NO_TEXT), ...TAB_CELLS, PREV_CELL, NEXT_CELL];
-  if (textEntry) cells.push(TYPE_CELL);
   const rows = options.commands?.rows ?? [];
   for (let slot = 0; slot < rows.length; slot += 1) {
     if (rows[slot]!.runText !== undefined) cells.push(ROW_CELLS[slot]!);
@@ -248,26 +244,27 @@ export function hudHint(tile: HudTile, page?: CommandsPage): string {
   return `${COMMAND_GROUP_LABELS[page.group]} ${page.page + 1}/${page.pageCount}: tap a lit row to run it`;
 }
 
-/** The text-entry tiles' state (Requirements 33.54, 33.58). */
-export interface HudTextTilesView {
-  /** The two Hermes tiles show. False without the System_Keyboard; the note shows instead. */
+/** The Ask Hermes tile's state (Requirements 33.54, 34.59, 34.63). */
+export interface HudAskTileView {
+  /** The tile shows. False without the System_Keyboard (unless a request is pending); the note shows. */
   readonly visible: boolean;
-  readonly askLabel: string;
-  readonly taskLabel: string;
+  /** "Ask Hermes", "Set up Hermes on the 2D page", or "Cancel". */
+  readonly label: string;
   readonly note: string;
   readonly hermesConnected: boolean;
+  /** A Hermes request is pending: the tile cancels it. */
+  readonly pending: boolean;
 }
-
-export function hudTextTilesView(textEntry: boolean, hermesConnected: boolean): HudTextTilesView {
+export function hudAskTileView(textEntry: boolean, hermesConnected: boolean, pending = false): HudAskTileView {
   return {
-    visible: textEntry,
-    askLabel: hermesConnected ? 'Ask Hermes' : HERMES_SETUP_HINT,
-    taskLabel: hermesConnected ? 'Give Hermes a task' : HERMES_SETUP_HINT,
+    // A pending request can always be cancelled, whether or not the keyboard exists.
+    visible: textEntry || pending,
+    label: pending ? HERMES_CANCEL_LABEL : hermesConnected ? 'Ask Hermes' : HERMES_SETUP_HINT,
     note: TEXT_ENTRY_UNAVAILABLE,
     hermesConnected,
+    pending,
   };
 }
-
 /** What the Lights tile shows (Requirement 33.46, and the approximate flags of Requirement 33.4). */
 export interface LightsView {
   readonly heading: string;

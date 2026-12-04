@@ -12,35 +12,29 @@ import { err, ok, type ConnectionState } from '../../src/backends/types.js';
 const HA = { ha_url: 'https://ha.example', ha_token: 'tok-123' };
 const HERMES = { hermes_url: 'https://hermes.example', hermes_key: 'key-456' };
 
-describe('resolveMode', () => {
+describe('resolveMode (Live Mode follows the credentials)', () => {
   it('no credentials is Mock Mode with nothing missing', () => {
-    expect(resolveMode({}, false)).toEqual({ mode: 'mock', home: 'mock', agent: 'mock', missing: [] });
+    expect(resolveMode({})).toEqual({ mode: 'mock', home: 'mock', agent: 'mock', missing: [] });
   });
 
-  it('complete credentials stay Mock unless Live is requested', () => {
-    expect(resolveMode({ ...HA, ...HERMES }, false).mode).toBe('mock');
+  it('a complete Home Assistant set alone is Live with agent absent and nothing missing', () => {
+    expect(resolveMode(HA)).toEqual({ mode: 'live', home: 'live', agent: 'absent', missing: [] });
   });
 
-  it('Live requested with no credentials stays Mock and lists both Home Assistant settings', () => {
-    expect(resolveMode({}, true)).toEqual({
+  it('a complete Hermes set alone is Live with the mock home kept', () => {
+    expect(resolveMode(HERMES)).toEqual({ mode: 'live', home: 'mock', agent: 'live', missing: [] });
+  });
+
+  it('incomplete sets stay Mock and name only the missing setting', () => {
+    expect(resolveMode({ ha_url: 'https://ha.example', ha_token: '   ' })).toMatchObject({
       mode: 'mock',
-      home: 'mock',
-      agent: 'mock',
-      missing: ['ha_url', 'ha_token'],
+      missing: ['ha_token'],
     });
+    expect(resolveMode({ hermes_key: 'x' })).toMatchObject({ mode: 'mock', missing: ['hermes_url'] });
   });
 
-  it('incomplete Home Assistant credentials stay Mock and name only the missing one', () => {
-    expect(resolveMode({ ha_url: 'https://ha.example', ha_token: '   ' }, true).missing).toEqual(['ha_token']);
-    expect(resolveMode({ ...HERMES, ha_token: 'x' }, true)).toMatchObject({ mode: 'mock', missing: ['ha_url'] });
-  });
-
-  it('complete Home Assistant with no Hermes is Live with agent absent and nothing missing', () => {
-    expect(resolveMode(HA, true)).toEqual({ mode: 'live', home: 'live', agent: 'absent', missing: [] });
-  });
-
-  it('half-entered Hermes credentials give agent absent and name the missing one', () => {
-    expect(resolveMode({ ...HA, hermes_url: 'https://hermes.example' }, true)).toEqual({
+  it('half-entered Hermes credentials next to a complete Home Assistant set give agent absent', () => {
+    expect(resolveMode({ ...HA, hermes_url: 'https://hermes.example' })).toEqual({
       mode: 'live',
       home: 'live',
       agent: 'absent',
@@ -48,8 +42,17 @@ describe('resolveMode', () => {
     });
   });
 
-  it('complete credentials with Live requested are fully Live', () => {
-    expect(resolveMode({ ...HA, ...HERMES }, true)).toEqual({
+  it('a half-entered Home Assistant set does not stop a complete Hermes set from going Live', () => {
+    expect(resolveMode({ ...HERMES, ha_url: 'https://ha.example' })).toEqual({
+      mode: 'live',
+      home: 'mock',
+      agent: 'live',
+      missing: ['ha_token'],
+    });
+  });
+
+  it('complete credentials of both kinds are fully Live', () => {
+    expect(resolveMode({ ...HA, ...HERMES })).toEqual({
       mode: 'live',
       home: 'live',
       agent: 'live',
@@ -58,7 +61,7 @@ describe('resolveMode', () => {
   });
 
   it('never puts a credential value in the result', () => {
-    const text = JSON.stringify(resolveMode({ ...HA, ...HERMES }, true));
+    const text = JSON.stringify(resolveMode({ ...HA, ...HERMES }));
     expect(text).not.toContain('tok-123');
     expect(text).not.toContain('key-456');
   });

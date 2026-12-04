@@ -122,6 +122,8 @@ describe('PanelPressDetector', () => {
     const target = worldOf(FLAT, c.x, c.y, 0);
     const tip = { x: target.x, y: target.y, z: target.z + 0.25 };
     expect(step(hand(tip))).toBeUndefined();
+    // A pinch counts after 2 consecutive tracked frames (Requirement 34.5), so the first closed frame presses nothing.
+    expect(step(hand(tip, { x: 0, y: 0, z: -1 }, true))).toBeUndefined();
     expect(step(hand(tip, { x: 0, y: 0, z: -1 }, true))).toEqual({
       panelId: 'hud',
       cellId: 'hud-tile-commands',
@@ -139,6 +141,7 @@ describe('PanelPressDetector', () => {
     for (let i = 0; i < 30; i += 1) expect(step(hand(tip))).toBeUndefined();
     // On the pinch frame the index bends: the tip drops and the ray points at the floor.
     const bent = hand({ x: tip.x, y: tip.y - 0.03, z: tip.z }, { x: 0, y: -0.9, z: -0.4 }, true);
+    expect(step(bent)).toBeUndefined();
     expect(step(bent)?.cellId).toBe('hud-reteach');
   });
 
@@ -198,7 +201,9 @@ describe('PanelPressDetector', () => {
     const dir = { x: d.x / len, y: d.y / len, z: d.z / len };
     const other = new PanelPressDetector();
     expect(other.update({ left: UNTRACKED, right: hand(from, dir) }, panels, 0)).toBeUndefined();
-    expect(other.update({ left: UNTRACKED, right: hand(from, dir, true) }, panels, 0.02)?.cellId).toBe('hud-tile-ask');
+    // The pinch counts on its second closed frame (Requirement 34.5).
+    expect(other.update({ left: UNTRACKED, right: hand(from, dir, true) }, panels, 0.02)).toBeUndefined();
+    expect(other.update({ left: UNTRACKED, right: hand(from, dir, true) }, panels, 0.04)?.cellId).toBe('hud-tile-ask');
   });
 
   it('forgets state on reset', () => {
@@ -275,9 +280,12 @@ describe('PanelPressDetector stricter HUD rules (task 33.9)', () => {
     const quick = strict();
     expect(quick.step(hand(tip))).toBeUndefined();
     expect(quick.step(hand(tip, { x: 0, y: 0, z: -1 }, true))).toBeUndefined();
+    // The pinch edge lands on the second closed frame; the ray has not rested on the button, so no press.
+    expect(quick.step(hand(tip, { x: 0, y: 0, z: -1 }, true))).toBeUndefined();
 
     const rested = strict();
     for (let i = 0; i < 30; i += 1) expect(rested.step(hand(tip))).toBeUndefined();
+    expect(rested.step(hand(tip, { x: 0, y: 0, z: -1 }, true))).toBeUndefined();
     expect(rested.step(hand(tip, { x: 0, y: 0, z: -1 }, true))?.cellId).toBe('hud-teach');
   });
 });

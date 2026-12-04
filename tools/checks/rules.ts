@@ -482,8 +482,8 @@ export function checkReadmeLinks(readme: string | undefined, exists: (path: stri
 }
 
 /**
- * Requirements 16.2, 16.3, 16.5, 22.2: the Voice_Manifest parses and validates (categories, 5 to 10
- * variants, two sentences at most, claims per category), and `public/voice/index.json` lists the
+ * Requirements 16.2, 16.3, 16.5, 22.2: the Voice_Manifest parses and validates (situations, 5 to 10
+ * variants per used situation, two sentences at most, claims and subject words per situation), and `public/voice/index.json` lists the
  * same lines with a file that exists.
  */
 export function checkVoiceLibrary(
@@ -512,15 +512,15 @@ export function checkVoiceLibrary(
     }
   }
   const manifestIds = new Set<string>();
-  for (const category of Object.keys(parsed.manifest.categories) as (keyof typeof parsed.manifest.categories)[]) {
-    for (const line of parsed.manifest.categories[category]) {
+  for (const situation of Object.keys(parsed.manifest.situations) as (keyof typeof parsed.manifest.situations)[]) {
+    for (const line of parsed.manifest.situations[situation]) {
       manifestIds.add(line.id);
       const entry = entries.get(line.id);
       if (entry === undefined) {
         problems.push(`public/voice/index.json has no entry for ${line.id}`);
         continue;
       }
-      if (entry.category !== category || entry.claims !== line.claims || entry.text !== line.text) {
+      if (entry.situation !== situation || entry.claims !== line.claims || entry.text !== line.text) {
         problems.push(`public/voice/index.json entry ${line.id} differs from the manifest (run npm run voice)`);
       }
     }

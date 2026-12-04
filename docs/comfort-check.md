@@ -1,6 +1,6 @@
 # Comfort check
 
-This records the comfort check for Capri (Requirements 28.3, 33.29 to 33.34, 33.40): Avatar personal space, panel and menu placement, seated reach, head-locked content, motion, flashing, and text size. Each item says what was checked, how, and the result.
+This records the comfort check for Capri (Requirements 28.3, 33.29 to 33.34, 33.40, 34.66): Avatar personal space, panel and menu placement, seated reach, head-locked content, motion, flashing, and text size. Each item says what was checked, how, and the result.
 
 Two kinds of result appear below:
 
@@ -32,8 +32,8 @@ The old 1.0 to 1.5 m idle band, which pushed Capri away when you came closer, is
 | Idle spot | 1.25 m ahead, 25° to the right | `IDLE_PLACEMENT` | `tests/unit/placement.test.ts` |
 | Personal space | Farther than 0.5 m (horizontal) from your head, she keeps her spot as you approach. Inside 0.5 m she steps sideways, out of your way, to just outside the radius. She never backs away | `COMFORT_RADIUS_M`, `personalSpace` in `src/domain/placement.ts` | Property 47 in `tests/property/personal-space.test.ts`, `tests/unit/placement.test.ts` |
 | Follow | Glides back to the idle spot only after you look more than 60° away from her for 3 s | `AVATAR_PRESENCE.follow` | `tests/unit/follow.test.ts` |
-| Inside the room | The idle spot and every move, sit, and perch destination must be reachable from your head without crossing a detected wall (kept 0.15 m in front of it) and lie inside the room mesh. Otherwise it is pulled toward you. The idle spot tries 25° right, 25° left, 50° right, then 50° left | `ROOM_BOUNDS`, `src/domain/room-bounds.ts` | Property 49 in `tests/property/room-bounds.test.ts`, `tests/unit/room-bounds.test.ts` |
-| Move, sit, and perch destinations | At most 3.0 m horizontal, between the floor and 1.0 m above the head | `VISIBILITY_POLICY`, `src/domain/destination-visibility.ts` | `tests/unit/destination-visibility.test.ts` |
+| Inside the room | The idle spot and every move and sit destination must be reachable from your head without crossing a detected wall (kept 0.15 m in front of it) and lie inside the room mesh. Otherwise it is pulled toward you. The idle spot tries 25° right, 25° left, 50° right, then 50° left | `ROOM_BOUNDS`, `src/domain/room-bounds.ts` | Property 49 in `tests/property/room-bounds.test.ts`, `tests/unit/room-bounds.test.ts` |
+| Move and sit destinations (perch is an ability only Hermes can request) | At most 3.0 m horizontal, between the floor and 1.0 m above the head | `VISIBILITY_POLICY`, `src/domain/destination-visibility.ts` | `tests/unit/destination-visibility.test.ts` |
 | Table choice | Table top at most 1.5 m away and 0.1 to 0.9 m below the head | `TABLE_SELECTION` | `tests/unit/surfaces.test.ts` |
 | "Go away" | Idles 2.5 m away, still in view, pulled in front of any wall | `AWAY_PLACEMENT` | |
 | Her head turn | At most 70° yaw and 40° pitch from her torso | `LOOK_LIMITS_DEG` | |
@@ -49,7 +49,7 @@ Content that follows you does so lazily, or is placed once:
 - Menu: placed once when it opens, then fixed in the room until it closes (Property 51 in `tests/property/hud-menu.test.ts`).
 - Loading card: placed about 1 m ahead. It glides back in front only after you turn more than 30° away (0.35 s smoothing).
 - Hand-lost card: placed once in front of you when it opens, then stays put in the room.
-- Transcript bubble and Speech_Bubble: attached to Capri, turning to face you.
+- Transcript bubble, Speech_Bubble, and the Thinking_Indicator: attached to Capri, turning to face you. The indicator is three small dots (11 mm radius, 0.1 m wide in all) that pulse softly at 0.25 to 0.7 opacity while an Ask Hermes request is pending. Its own spot is 0.8 m above her feet, just over her head, the same height as the transcript bubble. When the transcript or the speech bubble is in the way it sits 2 cm above that bubble instead, so the three never overlap (Property 62 in `tests/property/hud-tiles-thinking.test.ts`). It fades out in 0.2 s when the reply, a failure, or Cancel arrives.
 - Wrist button: on your left wrist, so it moves with your hand, not your head.
 
 Result: pass.
@@ -62,7 +62,7 @@ Result: pass.
 
 | Motion | Limit | Result |
 | --- | --- | --- |
-| Ability glide (move, sit, perch) | 0.9 m/s hard cap (`LOCOMOTION.maxSpeedMps`, `glideStep`) | Pass. `tests/unit/glide.test.ts` |
+| Ability glide (move, sit) | 0.9 m/s hard cap (`LOCOMOTION.maxSpeedMps`, `glideStep`) | Pass. `tests/unit/glide.test.ts` |
 | Idle follow glide | Was an uncapped spring with 1.2 s smooth time. Simulated peak speed: 1.09 m/s for a 1.77 m trip (you turned about 90°) and 1.69 m/s for a 2.75 m trip (you turned around). | **Fixed in task 27.6.** `capPlanarSpeed` in `src/domain/glide.ts` applies the same 0.9 m/s cap in `src/avatar/avatar-presence.ts`. A test in `tests/unit/glide.test.ts` covers a 2.75 m follow |
 | Glide bob and lean | 1.2 cm bob at 2 Hz, lean at most 0.12 rad | Pass |
 
@@ -70,14 +70,14 @@ Capri's motion does not move your viewpoint, so these speeds are about how calm 
 
 ## Menu, panel placement, and seated reach
 
-Zones come from `UI_ZONES` and limits from `UI_LIMITS` in `src/config/constants.ts`. Property 46 (`tests/property/seated-zones.test.ts`) checks that, for any head pose, every placed panel, the `hud` menu included, stays inside its distance limits and inside a 60° forward cone. The default view has no floating panels: the mic orb, Quick_Actions, the hand keyboard, the transcript panel, and the status chips were removed in task 33.
+Zones come from `UI_ZONES` and limits from `UI_LIMITS` in `src/config/constants.ts`. Property 46 (`tests/property/seated-zones.test.ts`) checks that, for any head pose, every placed panel, the `hud` menu included, stays inside its distance limits and inside a 60° forward cone. The default view has no floating panels: the mic orb, Quick_Actions, the hand keyboard, the transcript panel, and the status chips were removed in task 33. The menu has five tiles (Status, Lights, Commands, Ask Hermes, Close); task 34.6 removed Give Hermes a task and the Commands Type button.
 
 | Panel | Interaction | Straight-line distance | Direction |
 | --- | --- | --- | --- |
 | Wrist button (while the left palm faces you) | Poke with the right index finger | At the left wrist, 3 cm off it | Where your hand is |
-| Menu (`hud` zone, on demand) | Poke or ray pinch | 0.54 m | 22° below, straight ahead, tilted 15° up |
+| Menu (`hud` zone, on demand; tiles Status, Lights, Commands, Ask Hermes, Close) | Poke or ray pinch | 0.54 m | 22° below, straight ahead, tilted 15° up |
 | Device list (only while teaching a light) | Ray pinch | 1.0 m | Eye level, 20° left |
-| Task_Panel (only while a live Hermes task runs) | Ray pinch | 1.2 m | Eye level, 30° right |
+| Task_Panel (only while a Hermes run has steps or an approval) | Ray pinch | 1.2 m | Eye level, 30° right |
 | Dev panel (`?dev=1` only), hand test panel (`?handtest=1` only) | Poke | 0.49 m | 24° below |
 
 Limits: poke panels 0.35 to 0.8 m, ray panels at most 1.6 m. The menu sits low and close, about 0.54 m away, which is within a seated adult's arm reach (roughly 0.6 to 0.7 m). It is 0.49 m wide, so its outer tiles are about 24° to each side. Ray panels are at eye level and no more than 30° to the side. Nothing needs standing, leaning far, or walking (Requirements 8.4, 8.5). The Quest system keyboard is placed by the system, not by Capri. Result: pass in code.
@@ -95,6 +95,7 @@ Checked against WCAG 2.3.1 "Three Flashes or Below Threshold" ([W3C Understandin
 | Pulse ring on the device | One growing, fading ring per hack | Up to 0.48 m across | Pass by count. Unchanged |
 | Mock bulb on and off | One change per command | | Pass by count |
 | Marker breathing, listening bars in the transcript bubble | Smooth changes in size, not brightness | Small | Pass |
+| Thinking_Indicator dots | Each dot pulses smoothly once per 1.2 s (about 0.8 Hz), opacity 0.25 to 0.7, the dots 0.2 s apart | Three dots of 22 mm across, about 0.1 m wide in all | Pass by count and area |
 | Red flash | WCAG counts "saturated red" as R / (R + G + B) of 0.8 or more. Magenta `#FF2BD6` scores 0.50 and the listening red `#FF4D6D` scores 0.58. No colour in the effect or UI is saturated red | | Pass |
 
 ## Text sizes
@@ -104,9 +105,9 @@ UIKit sizes are font sizes in panel units. At the panel scale of 0.1, one unit i
 | Text | Font size | Distance | Angular size |
 | --- | --- | --- | --- |
 | Menu title | 22 mm | 0.54 m | 2.3° |
-| Menu tiles (Status, Lights, Commands, ...) | 16 mm | 0.54 m | 1.7° |
+| Menu tiles (Status, Lights, Commands, Ask Hermes, Close) | 16 mm | 0.54 m | 1.7° |
 | Menu content buttons (Teach a light, Re-teach lights) | 18 mm | 0.54 m | 1.9° |
-| Commands bar (Lights, Capri, Hermes, Prev, Next, Type) | 15 mm | 0.54 m | 1.6° |
+| Commands bar (Lights, Capri, Prev, Next) | 15 mm | 0.54 m | 1.6° |
 | Commands row phrase / help line | 17 mm / 12 mm | 0.54 m | 1.8° / 1.3° |
 | Status chip labels / titles | 16 mm / 13 mm | 0.54 m | 1.7° / 1.4° |
 | Menu hint line | 14 mm | 0.54 m | 1.5° |
@@ -128,7 +129,7 @@ Not done yet. In one seated session on the Quest, check:
 
 - [ ] The wrist button and every menu tile can be poked without leaning forward, and the menu's outer tiles without turning your shoulders.
 - [ ] Device list and Task_Panel buttons can be ray-pinched without turning your shoulders.
-- [ ] The menu text (including the Commands help line), the transcript bubble, and the Speech_Bubble read without squinting. Marker labels on the mock bulbs read at 1.8 to 2.2 m.
+- [ ] The menu text (including the Commands help line), the transcript bubble, and the Speech_Bubble read without squinting. The three thinking dots are visible but quiet, and never sit on top of a bubble. Marker labels on the mock bulbs read at 1.8 to 2.2 m.
 - [ ] Capri's size and her 1.25 m idle spot feel natural, neither looming nor tiny. Leaning toward her does not make her back off.
 - [ ] The hacking effect feels comfortable to watch, and nothing seems to strobe.
 - [ ] After 10 minutes, no eye strain or neck strain from where the menu and panels sit.

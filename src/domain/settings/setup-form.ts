@@ -4,7 +4,7 @@
  * never contains the value typed into it.
  *
  * - `validateSetupForm` checks each field. An empty field is valid (Mock Mode needs nothing, and
- *   `ModeState.missing` reports what Live Mode still needs). A URL must pass `guardEndpointUrl`. A
+ *   `ModeState.missing` names what a half-entered set still needs). A URL must pass `guardEndpointUrl`. A
  *   token or key must be sendable in an `Authorization` header (visible ASCII, no spaces), the same
  *   rule the Home Assistant and Hermes clients apply.
  * - `describeMissing` turns `ModeState.missing` into one plain line.
@@ -58,13 +58,17 @@ export function hasFieldErrors(errors: FieldErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
-/** One line naming what Live Mode still needs, or `''` when nothing is missing. */
+/**
+ * One line naming the credential a half-entered set still needs, or `''` when nothing is missing.
+ * Live Mode follows the saved credentials (Requirement 34.22), so a missing value is named here and
+ * is never a switch the user must flip.
+ */
 export function describeMissing(state: ModeState): string {
   if (state.missing.length === 0) return '';
   const names = state.missing.map((setting) => SETTING_LABELS[setting]).join(', ');
   return state.mode === 'live'
-    ? `Hermes is not set up completely. Missing: ${names}.`
-    : `Live Mode needs these settings first: ${names}. Until then Capri stays in Mock Mode.`;
+    ? `One set is not complete. Missing: ${names}.`
+    : `Capri stays in Mock Mode until the set is complete. Missing: ${names}.`;
 }
 
 /** Where each integration lists allowed origins. The failure messages already mention CORS. */

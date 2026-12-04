@@ -112,13 +112,13 @@ describe('templates', () => {
     }
     expect(renderTemplate('{device} is on.', { device: '{label} lamp.' })).toBe('Label lamp is on.');
   });
-  it('point at library lines that exist in the manifest', () => {
+  it('point at a situation that has 5 to 10 library lines in the manifest', () => {
     const m = manifest();
     for (const kind of kinds) {
-      for (const pool of BANTER_CONTEXTS[kind].library ?? []) {
-        const lines = m.categories[pool.category].filter((l) => pool.ids === undefined || pool.ids.includes(l.id));
-        expect(lines.length, kind).toBe(pool.ids?.length ?? m.categories[pool.category].length);
-      }
+      const { situation } = BANTER_CONTEXTS[kind];
+      if (situation === undefined) continue;
+      expect(m.situations[situation].length, kind).toBeGreaterThanOrEqual(5);
+      expect(m.situations[situation].length, kind).toBeLessThanOrEqual(10);
     }
   });
 });
@@ -164,11 +164,11 @@ describe('Persona truthfulness', () => {
       });
     });
   }
-  it('plays library lines with their id and category, and keeps the text for the bubble', () => {
+  it('plays library lines with their id and situation, and keeps the text for the bubble', () => {
     const { p } = persona(true);
     const [ack] = p.utter({ kind: 'call', state: 'pending', subject: lamp });
-    expect(ack!.libraryCategory === 'confirm' || ack!.libraryCategory === 'thinking').toBe(true);
-    expect(ack!.libraryId).toMatch(/^(confirm|thinking)_/);
+    expect(ack!.librarySituation).toBe('light_ack');
+    expect(ack!.libraryId).toMatch(/^light_ack_/);
     expect(ack!.text.length).toBeGreaterThan(0);
     const [dyn] = persona(false).p.utter({ kind: 'call', state: 'pending', subject: lamp });
     expect(dyn!.libraryId).toBeUndefined();
@@ -230,6 +230,17 @@ describe('Persona situations', () => {
       kind: 'ask_pointed',
     });
   });
+  it('names the light in a tease when there is no Voice_Library', () => {
+    const { p, clock } = persona(false);
+    const nameOf = () => 'desk lamp';
+    for (let i = 0; i < 2; i++) {
+      p.noteAction({ kind: 'toggle', deviceId: 'lamp-1' }, nameOf);
+      clock.advance(5000);
+    }
+    const tease = p.noteAction({ kind: 'toggle', deviceId: 'lamp-1' }, nameOf);
+    expect(tease[0]!.text.toLowerCase()).toContain('desk lamp');
+    expect(tease[0]!.libraryId).toBeUndefined();
+  });
   it('teases a light toggled three times within a minute, once', () => {
     const { p, clock, said } = persona(true);
     const nameOf = (id: string) => (id === 'lamp-1' ? 'desk lamp' : undefined);
@@ -239,7 +250,8 @@ describe('Persona situations', () => {
     }
     const tease = p.noteAction({ kind: 'toggle', deviceId: 'lamp-1' }, nameOf);
     expect(tease).toHaveLength(1);
-    expect(tease[0]!.text.toLowerCase()).toContain('desk lamp');
+    // With the Voice_Library the tease is a toggle_tease line (spoken, no name). Without it, the text names the light.
+    expect(tease[0]!.librarySituation).toBe('toggle_tease');
     expect(tease[0]!.gesture).toBe('tease');
     expect(said).toHaveLength(1);
     clock.advance(1000);

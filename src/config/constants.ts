@@ -370,6 +370,11 @@ export const TEACH_POINTER = {
 export const PINCH = {
   onBelowM: 0.02,
   offAboveM: 0.035,
+  /**
+   * A pinch counts only after the fingers have stayed below `onBelowM` for this many consecutive
+   * frames with the hand tracked and its joints plausible (task 34.1, Requirement 34.5).
+   */
+  minTrackedFrames: 2,
 } as const;
 
 /**
@@ -489,15 +494,14 @@ export const HUD_MENU = {
   contentButtonHeightUnits: 52,
   lightRows: 5,
   /**
-   * Commands tile (task 33.9): a bar (three group tabs, previous and next page, Type a command) above
-   * `commandRowsPerPage` command rows. Bar 40 + gap 4 + 4 rows of 44 with 4 between = the 232 unit
-   * content height. Bar: 3 tabs of 86, two page buttons of 44 and Type of 80, with 8 between = 466.
+   * Commands tile (tasks 33.9, 34.6): a bar (the Lights and Capri group tabs, previous and next page)
+   * above `commandRowsPerPage` command rows. Bar 40 + gap 4 + 4 rows of 44 with 4 between = the 232
+   * unit content height. Bar: 2 tabs of 86 and two page buttons of 44, with 8 between.
    */
   commandBarHeightUnits: 40,
   commandBarGapUnits: 4,
   commandTabWidthUnits: 86,
   commandPageWidthUnits: 44,
-  commandTypeWidthUnits: 80,
   commandRowHeightUnits: 44,
   commandRowGapUnits: 4,
   commandRowsPerPage: 4,
@@ -546,8 +550,8 @@ export const PLACES = {
 } as const;
 
 /**
- * Voice library rules (task 13.14, Requirements 16.3, 22.2). Every category in the Voice_Manifest
- * holds `minVariants` to `maxVariants` lines, and every line has at most `maxSentences` sentences.
+ * Voice library rules (task 13.14, Requirements 16.3, 22.2). Every Situation_Tag that a Persona request
+ * uses (task 34.2) holds `minVariants` to `maxVariants` lines, and every line has at most `maxSentences` sentences.
  */
 export const VOICE_LIBRARY = {
   minVariants: 5,
@@ -585,7 +589,7 @@ export const SPEECH_COMMANDS = {
 /**
  * Speech output (task 13.20, Requirements 16.1, 16.8 to 16.14). Tunables for the audio engine.
  * - `libraryBases`: folders under `public/` tried in order for the Voice_Library `index.json`.
- * - `lruCapacity`: decoded buffers kept besides the pinned greeting and confirm lines.
+ * - `lruCapacity`: decoded buffers kept besides the pinned greeting and light acknowledgement lines.
  * - `bubble`: how long the Speech_Bubble stays, from the longer of the audio and the reading time.
  * - `chirp`: the tier 3 blips (a few short notes whose count follows the word count).
  */
@@ -593,7 +597,7 @@ export const SPEECH_OUTPUT = {
   libraryBases: ['audio/voice/', 'voice/'],
   indexFile: 'index.json',
   lruCapacity: 12,
-  preloadCategories: ['greeting', 'confirm'],
+  preloadSituations: ['greeting', 'light_ack'],
   analyserFftSize: 512,
   stopFadeS: 0.015,
   bubble: { minHoldS: 1.6, maxHoldS: 8, tailS: 0.6, readBaseS: 0.9, readPerCharS: 0.045 },
@@ -772,6 +776,35 @@ export const TRANSCRIPT_BUBBLE = {
 } as const;
 
 /**
+ * Thinking_Indicator (task 34.6, Requirements 34.61 to 34.64): three small dots that pulse above Capri
+ * while an Ask Hermes request is pending. Metres and seconds.
+ *
+ * - `dotRadiusM`, `spacingM`: the dots and the gap between their centres. The rectangle used for
+ *   stacking is the three dots plus `padM`.
+ * - `heightAboveFeetM`: its own spot above Capri. `stackGapM`: clear space kept from the Transcript_Bubble
+ *   and the Speech_Bubble; when either is in the way the indicator goes above it.
+ * - `fadeInS`, `fadeOutS`: the fade. Hiding takes `fadeOutS`, well inside the 0.5 s of Requirement 34.64.
+ * - `periodS`, `phaseS`: one pulse cycle and the delay between neighbouring dots.
+ * - `minOpacity`, `maxOpacity`: the pulse range. Low on purpose: it is a subtle cue.
+ * - `followRatePerS`: how fast it slides to a new spot (exponential, per second).
+ */
+export const THINKING_INDICATOR = {
+  dotRadiusM: 0.011,
+  spacingM: 0.034,
+  padM: 0.004,
+  heightAboveFeetM: 0.8,
+  stackGapM: 0.02,
+  fadeInS: 0.15,
+  fadeOutS: 0.2,
+  periodS: 1.2,
+  phaseS: 0.2,
+  minOpacity: 0.25,
+  maxOpacity: 0.7,
+  followRatePerS: 10,
+  color: 0xc9d4ee,
+} as const;
+
+/**
  * Hacking VFX budgets (task 15.3, Requirements 18.9, 29.2). Hard caps keep the effect inside the
  * 13.9 ms frame budget on Quest. `VFX_PARTICLE_CAP` is the hard limit on active elements. The pooled
  * kinds sum to 184, which leaves 8 of headroom for the fixed beams and pulse ring (they are meshes,
@@ -933,68 +966,62 @@ export const TASK_FLOW = {
 } as const;
 
 /**
- * Spatial_Context sent with every Tier 2 request (task 21.4, Requirements 17.3, 20.3, 20.4).
- * - `maxDevices`, `maxSurfaces`: list caps, most relevant first.
- * - `maxBytes`: the UTF-8 size of the serialised context never exceeds this. Lowest-priority
- *   entries are dropped until it fits.
- * - `gazeMarkerDeg`: a device marker within this angle of the head ray is the gaze target.
- * - `maxIdChars`: an entry whose id is longer is left out (it could not be referenced reliably).
+ * Spatial_Context note sent with every Hermes request (task 34.5, Requirements 34.54). It is plain
+ * text: the Pointed_Device name, when there is one, and the registered device names with on or off.
+ * No coordinates, Surfaces, Avatar state, ids, or credentials.
+ * - `maxChars`: the note is never longer than this (1 KB of ASCII). Device entries are dropped whole,
+ *   last first, and a count says how many were left out.
  * - `maxNameChars`: device names are cut to this length.
- * - `coordLimitM`: coordinates are clamped to +/- this many metres, so a number stays short.
  */
 export const SPATIAL_CONTEXT = {
-  maxDevices: 16,
-  maxSurfaces: 12,
-  maxBytes: 4096,
-  gazeMarkerDeg: 8,
-  maxIdChars: 64,
+  maxChars: 1024,
   maxNameChars: 40,
-  coordLimitM: 1000,
 } as const;
-
 /**
- * Tier 2 replies and routing (task 21.4, Requirements 20.1, 20.2, 20.5 to 20.9).
- * - `chatTimeoutMs`: a chat call that takes longer falls back to Tier 1. Hermes adds a large system
- *   prompt of its own, so replies take several seconds (docs/hermes-integration.md, section D).
- * - `thinkingEmotion`: the face Capri wears while a chat reply is on its way (task 21.12). There is
- *   no `thinking` emotion, and `relaxed` (eyes softened) reads as mulling it over.
- * - `maxSpeechChars`: Tier 2 speech is cut to this many characters after the two-sentence limit.
+ * The Hermes connection (task 34.5, Requirements 34.46, 34.51, 34.52). Milliseconds.
+ * - `connectTimeoutMs`: the only timeout Capri puts on Hermes. It limits how long opening a request
+ *   (or the event stream) may take. A reply is never timed out: no idle timeout and no total timeout
+ *   on a run. The user's Cancel is the only other way a run ends early.
+ * - `retestIntervalMs`: while the connection is `failed` and the page is visible, it is tested again
+ *   this often, so a Hermes that comes back reconnects without a reload.
+ */
+export const HERMES_CONNECTION = {
+  connectTimeoutMs: 15_000,
+  retestIntervalMs: 30_000,
+} as const;
+/** Opening a Hermes request may take this long. Named for the requirement (34.46). */
+export const HERMES_CONNECT_TIMEOUT_MS = HERMES_CONNECTION.connectTimeoutMs;
+/**
+ * Tier 2 replies (tasks 21.4, 34.5, Requirements 20.2, 20.5 to 20.9, 34.39).
+ * - `thinkingEmotion`: the face Capri wears while a reply is on its way (task 21.12). There is no
+ *   `thinking` emotion, and `relaxed` (eyes softened) reads as mulling it over.
+ * - `maxSpeechChars`: contract speech is cut to this many characters after the two-sentence limit.
+ * - `maxReplyChars`: a plain-text Hermes answer is cut to this many characters, at a word boundary
+ *   (Requirement 34.39).
  * - `maxUserTextChars`: typed text sent to the agent is cut to this length.
  * - `maxReplyScanChars`: only this much of a reply is scanned for the JSON object.
  * - `maxTargetChars`, `maxParamKeys`, `maxParamStringChars`: bounds on a reply's action fields.
  *
- * Live Hermes adapter (task 21.10, docs/hermes-integration.md sections D and E):
- * - `requestTimeoutMs`: every short call (start a run, run status, approval, stop, health,
- *   capabilities). Chat uses `chatTimeoutMs`.
- * - `streamConnectTimeoutMs`: time to the event stream's response head.
- * - `streamIdleTimeoutMs`: a stream with no bytes for this long counts as dropped. Hermes sends a
- *   `: keepalive` comment after 10 s of silence, so this allows three missed keepalives.
- * - `streamResumeMaxAttempts`, `streamResumeBaseDelayMs`, `streamResumeMaxDelayMs`: reopening a
- *   dropped stream with `?last_seq=`, with the delay doubling per attempt up to the cap. A frame
- *   received resets the count.
- * - `pollIntervalMs`, `pollMaxAttempts`: when the stream cannot be reopened, `GET /v1/runs/{id}`
- *   every interval, at most this many times (10 min, past Hermes' 300 s approval timeout).
- * - `maxResponseChars`: a larger HTTP body is refused unread. Chat bodies carry a long reasoning
- *   field Capri drops, so this is generous.
+ * Live Hermes adapter (tasks 21.10, 34.5, docs/hermes-integration.md sections D and E):
+ * - `streamResumeMaxAttempts`: consecutive failed stream reopenings before each further retry also
+ *   polls `GET /v1/runs/{id}`, in case the event buffer expired. Retries never stop by count.
+ * - `streamResumeBaseDelayMs`, `streamResumeMaxDelayMs`: the wait between reopenings of a dropped
+ *   stream (`?last_seq=`) doubles per failure up to the cap. A frame received resets the count.
+ * - `maxResponseChars`: a larger HTTP body is refused unread.
  * - `maxSseLineChars`: one event-stream line longer than this ends the stream as invalid.
  */
 export const TIER2 = {
-  chatTimeoutMs: 30_000,
   thinkingEmotion: 'relaxed',
   maxSpeechChars: 240,
+  maxReplyChars: 280,
   maxUserTextChars: 500,
   maxReplyScanChars: 32_768,
   maxTargetChars: 64,
   maxParamKeys: 8,
   maxParamStringChars: 64,
-  requestTimeoutMs: 10_000,
-  streamConnectTimeoutMs: 15_000,
-  streamIdleTimeoutMs: 35_000,
-  streamResumeMaxAttempts: 5,
+  streamResumeMaxAttempts: 3,
   streamResumeBaseDelayMs: 1_000,
   streamResumeMaxDelayMs: 15_000,
-  pollIntervalMs: 5_000,
-  pollMaxAttempts: 120,
   maxResponseChars: 4_194_304,
   maxSseLineChars: 1_048_576,
 } as const;

@@ -16,7 +16,7 @@ function fakeElements() {
     disabled: false,
     addEventListener: (_: string, fn: () => void) => listeners.push(fn),
   };
-  const status = { textContent: '' };
+  const status = { textContent: '', dataset: {} as Record<string, string> };
   const hint = { textContent: '', hidden: true };
   return {
     button,

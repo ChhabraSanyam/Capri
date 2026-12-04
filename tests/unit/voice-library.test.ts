@@ -20,7 +20,7 @@ import { allVoiceLines, parseVoiceManifest } from '../../src/domain/speech/voice
 const VOICE = 'piper:test; mp3 mono 64k';
 
 function entry(id: string, text: string): ManifestEntry {
-  return { id, category: 'greeting', claims: 'neutral', text };
+  return { id, situation: 'greeting', claims: 'neutral', text };
 }
 
 function indexOf(entries: readonly ManifestEntry[], voice = VOICE): VoiceIndex {
@@ -53,10 +53,10 @@ describe('Voice_Script planning (task 13.19)', () => {
     expect(planLines([a], undefined, VOICE, present, false)[0].keep).toBeUndefined();
   });
 
-  it('refreshes category and claims on a kept line without touching the audio fields', () => {
+  it('refreshes situation and claims on a kept line without touching the audio fields', () => {
     const kept = indexLine(a, textHash(a.text), 1234);
-    const moved = refreshKept(kept, { ...a, category: 'quip', claims: 'done' });
-    expect(moved).toMatchObject({ category: 'quip', claims: 'done', durationMs: 1234, textHash: kept.textHash });
+    const moved = refreshKept(kept, { ...a, situation: 'light_success', claims: 'done' });
+    expect(moved).toMatchObject({ situation: 'light_success', claims: 'done', durationMs: 1234, textHash: kept.textHash });
   });
 
   it('round-trips the index through JSON and rejects malformed input', () => {
@@ -110,7 +110,7 @@ describe('Voice_Library loudness (task 27.3)', () => {
     const a = entry('greeting_01', 'Hello there.');
     const line = indexLine(a, textHash(a.text), 1000, { integratedLufs: -15.04, truePeakDb: 0.27 });
     expect(line).toMatchObject({ loudnessLufs: -15, truePeakDb: 0.3, gainDb: -1 });
-    expect(Object.keys(line)).toEqual(['id', 'category', 'claims', 'file', 'durationMs', 'loudnessLufs', 'truePeakDb', 'gainDb', 'textHash', 'text']);
+    expect(Object.keys(line)).toEqual(['id', 'situation', 'claims', 'file', 'durationMs', 'loudnessLufs', 'truePeakDb', 'gainDb', 'textHash', 'text']);
     const index: VoiceIndex = { version: 1, voice: VOICE, lines: [line] };
     expect(parseIndex(serializeIndex(index))).toEqual(index);
     // A kept line measured earlier gives the same text again (the script stays idempotent).
@@ -134,9 +134,9 @@ describe('generated Voice_Library', () => {
   it('has an index entry and a current text hash for every manifest line', () => {
     expect(index).toBeDefined();
     expect(index?.lines.map((l) => l.id)).toEqual(lines.map((l) => l.line.id));
-    for (const { category, line } of lines) {
+    for (const { situation, line } of lines) {
       const found = index?.lines.find((l) => l.id === line.id);
-      expect(found).toMatchObject({ category, claims: line.claims, text: line.text, file: `${line.id}.mp3` });
+      expect(found).toMatchObject({ situation, claims: line.claims, text: line.text, file: `${line.id}.mp3` });
       expect(found?.textHash).toBe(textHash(line.text));
       expect(found?.durationMs).toBeGreaterThan(0);
     }

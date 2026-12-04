@@ -5,7 +5,7 @@
  * see docs/voice-engine.md), encodes mono MP3 at about 64 kbps with `ffmpeg`, and writes
  *
  *   public/voice/<id>.mp3
- *   public/voice/index.json   { version, voice, lines: [{ id, category, claims, file, durationMs,
+ *   public/voice/index.json   { version, voice, lines: [{ id, situation, claims, file, durationMs,
  *                               loudnessLufs, truePeakDb, gainDb, textHash, text }] }
  *
  * Loudness (task 27.3): every new mp3 is measured with ffmpeg's EBU R128 meter, and `gainDb` is the
@@ -71,9 +71,9 @@ function readManifestEntries(): ManifestEntry[] {
   if (issues.length > 0) {
     throw new Error(`Manifest is invalid:\n${issues.map((i) => `  ${i.message}`).join('\n')}`);
   }
-  return allVoiceLines(parsed.manifest).map(({ category, line }) => ({
+  return allVoiceLines(parsed.manifest).map(({ situation, line }) => ({
     id: line.id,
-    category,
+    situation,
     claims: line.claims,
     text: line.text,
   }));

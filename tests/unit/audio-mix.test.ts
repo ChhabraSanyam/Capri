@@ -109,7 +109,7 @@ describe('createMixBus', () => {
 
 describe('VoicePlayer line gain', () => {
   it('plays a library line at its index gain and fades out from that level', async () => {
-    const index = { lines: [{ id: 'quip_01', category: 'quip', file: 'quip_01.mp3', gainDb: -2.5, text: 'Easy.' }] };
+    const index = { lines: [{ id: 'light_success_01', situation: 'light_success', file: 'light_success_01.mp3', gainDb: -2.5, text: 'Easy.' }] };
     const player = new VoicePlayer({
       bases: ['voice/'],
       resolveUrl: (p) => p,
@@ -119,8 +119,8 @@ describe('VoicePlayer line gain', () => {
     const speech = new Node('speech bus');
     await player.loadIndex();
     player.attach(asCtx(ctx), speech as unknown as AudioNode);
-    await player.getBuffer('quip_01');
-    const playback = player.play('quip_01', () => undefined);
+    await player.getBuffer('light_success_01');
+    const playback = player.play('light_success_01', () => undefined);
     expect(playback).toBeDefined();
     const fade = ctx.gains[ctx.gains.length - 1];
     expect(fade?.gain.value).toBeCloseTo(dbToGain(-2.5), 6);

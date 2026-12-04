@@ -143,7 +143,7 @@ describe('GreetingWiring', () => {
     expect(r.delivered).toHaveLength(1);
     const line = r.delivered[0]!;
     expect(line.libraryId).toMatch(/^greeting_\d\d$/u);
-    expect(line.libraryCategory).toBe('greeting');
+    expect(line.librarySituation).toBe('greeting');
     expect(line.claims).toBe('neutral');
     expect(sentenceCount(line.text)).toBeLessThanOrEqual(2);
     // The first wave is still playing: the line plays no gesture, so the wave carries on under it.

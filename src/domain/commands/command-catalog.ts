@@ -8,8 +8,7 @@
  * Each row says the exact phrase to speak (`say`). A row whose command needs no parameter also has
  * `runText`, which equals `say`; tapping it runs `processText(runText)`, the same path as speech
  * (Requirement 33.51). Rows with a placeholder (`<light name>`, `<colour>`, `<place>`, `<name>`, `<n>`)
- * have no `runText`. Task phrases never have one, so no tap starts a Hermes task such as the evening
- * routine (Requirement 33.19). "that one" has none either: it confirms what the finger points at,
+ * have no `runText`. "that one" has none either: it confirms what the finger points at,
  * and the finger is on the menu while tapping.
  *
  * Deictic rows ("turn that on") act on the light the user picked or points at, as speech does.
@@ -17,14 +16,14 @@
 import type { DeviceRecord } from '../devices/registry.js';
 import type { CommandType, PhraseTable } from '../speech-lang/phrases.js';
 
-export type CommandGroup = 'lights' | 'capri' | 'hermes';
+/** The Commands list has the Lights and Capri groups only: no Hermes group (task 34.6, Requirement 34.56). */
+export type CommandGroup = 'lights' | 'capri';
 
-export const COMMAND_GROUPS: readonly CommandGroup[] = ['lights', 'capri', 'hermes'];
+export const COMMAND_GROUPS: readonly CommandGroup[] = ['lights', 'capri'];
 
 export const COMMAND_GROUP_LABELS: Readonly<Record<CommandGroup, string>> = {
   lights: 'Lights',
   capri: 'Capri',
-  hermes: 'Hermes',
 };
 
 export interface CommandRow {
@@ -69,7 +68,7 @@ function runnable(row: Omit<CommandRow, 'runText'>): CommandRow {
 
 const POINTED = 'The light you point at, or the one you picked';
 
-/** Build the Commands_Tile rows, grouped Lights, Capri, Hermes, in display order. Deterministic. */
+/** Build the Commands_Tile rows, grouped Lights then Capri, in display order. Deterministic. */
 export function buildCommandCatalog(table: PhraseTable, registry: readonly Pick<DeviceRecord, 'name'>[]): CommandRow[] {
   const rows: CommandRow[] = [];
   const deictic = table.deicticPhrases[0] ?? 'that';
@@ -123,8 +122,23 @@ export function buildCommandCatalog(table: PhraseTable, registry: readonly Pick<
 
   // ---- Capri ------------------------------------------------------------------------------------
   const heads = table.avatarHeads;
+  const greeting = table.greetingPhrases.find((p) => p === 'hello') ?? table.greetingPhrases[0];
+  if (greeting !== undefined) {
+    const others = table.greetingPhrases.filter((p) => p !== greeting);
+    rows.push(
+      runnable({
+        id: 'capri-greeting',
+        type: 'greeting',
+        group: 'capri',
+        label: 'Say hello',
+        say: greeting,
+        detail: others.length === 0 ? 'She waves back' : `Also: ${others.join(', ')}`,
+      }),
+    );
+  }
   rows.push(runnable({ id: 'capri-come_here', type: 'avatar:come_here', group: 'capri', label: 'Come here', say: heads.come_here }));
   rows.push(runnable({ id: 'capri-go_away', type: 'avatar:go_away', group: 'capri', label: 'Go away', say: heads.go_away }));
+  // One row per listed surface: the table (which stands for every table-class Surface) and the couch.
   for (const surface of table.sitSurfaces) {
     rows.push(
       runnable({
@@ -133,17 +147,6 @@ export function buildCommandCatalog(table: PhraseTable, registry: readonly Pick<
         group: 'capri',
         label: `Sit on the ${surface}`,
         say: `${heads.sit_on} the ${surface}`,
-      }),
-    );
-  }
-  for (const surface of table.perchSurfaces) {
-    rows.push(
-      runnable({
-        id: `capri-perch-${surface}`,
-        type: 'avatar:perch_on',
-        group: 'capri',
-        label: `Perch on the ${surface}`,
-        say: `${heads.perch_on} the ${surface}`,
       }),
     );
   }
@@ -159,14 +162,6 @@ export function buildCommandCatalog(table: PhraseTable, registry: readonly Pick<
     }),
   );
   const places = listNames(table.builtinPlaceNames, table.builtinPlaceNames.length);
-  rows.push({
-    id: 'capri-look_place',
-    type: 'avatar:look_at',
-    group: 'capri',
-    label: 'Look at a place',
-    say: `${heads.look_at} <place>`,
-    detail: `Also "${heads.point_at} <place>". ${places}`,
-  });
   rows.push({
     id: 'capri-remember',
     type: 'avatar:remember_place',
@@ -184,44 +179,6 @@ export function buildCommandCatalog(table: PhraseTable, registry: readonly Pick<
     detail: `n from ${table.timerMinutes.min} to ${table.timerMinutes.max}`,
   });
 
-  // ---- Hermes -----------------------------------------------------------------------------------
-  for (const prompt of table.hermesPromptPhrases) {
-    rows.push(
-      runnable({
-        id: `hermes-prompt-${prompt.mode}`,
-        type: `hermes_prompt:${prompt.mode}`,
-        group: 'hermes',
-        label: 'Ask Hermes',
-        say: prompt.phrase,
-        detail: 'Opens the keyboard for your question',
-      }),
-    );
-  }
-  // The wake phrase is first in the chat list; a greeting is the friendlier example.
-  const chat = table.chatPhrases.find((p) => p !== table.chatPhrases[0]) ?? table.chatPhrases[0];
-  if (chat !== undefined) {
-    const others = table.chatPhrases.filter((p) => p !== chat);
-    rows.push(
-      runnable({
-        id: 'hermes-chat',
-        type: 'chat',
-        group: 'hermes',
-        label: 'Chat',
-        say: chat,
-        detail: others.length === 0 ? 'Hermes answers' : `Also: ${others.join(', ')}`,
-      }),
-    );
-  }
-  for (const task of table.taskPhrases) {
-    rows.push({
-      id: `hermes-task-${task.kind}`,
-      type: `task:${task.kind}`,
-      group: 'hermes',
-      label: 'Hermes task',
-      say: task.phrase,
-      detail: 'Say it to start a Hermes task',
-    });
-  }
   return rows;
 }
 

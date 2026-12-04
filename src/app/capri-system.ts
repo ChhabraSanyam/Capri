@@ -15,14 +15,14 @@
  * status chips, Quick_Actions, the keyboard button, the teach orb and the always-open device list are
  * gone. `HudWiring` shows the Wrist_Button while the non-dominant palm faces the head, toggles the
  * HUD_Menu on a dominant fingertip poke, and runs the tiles (Status chips, Lights with teach and
- * re-teach, the Commands catalog, Ask Hermes and Give Hermes a task, Close). It runs in the `pointing`
+ * re-teach, the Commands catalog, Ask Hermes, Close). It runs in the `pointing`
  * stage before the pointing wiring and in the `vfxUi` stage. Its menu rectangle and button are pinch
  * aim targets, and while the button shows the non-dominant pinch does not start push-to-talk.
  * Published as `world.globals.hud` (dev seam `window.__capriHud`).
  *
  * Text entry (task 33.9). `SystemKeyboard` shows the Meta Quest system keyboard (an off-screen DOM
- * input, A22) and `TextEntry` routes its text: Type a command through `processText`, Ask Hermes as
- * Tier 2 chat, Give Hermes a task through the task flow. "ask hermes" opens the Ask Hermes prompt.
+ * input, A22) and `TextEntry` sends its text to Hermes. Ask Hermes (the tile or the spoken "ask hermes")
+ * is the only way to Hermes and the only reason the keyboard opens (task 34.6).
  * Dev seam `window.__capriKeyboard` (IWER cannot show the system keyboard).
  *
  * The avatar (task 5.11) uses the `idle` and `animator` stages, and the `readFrame` stage also fills
@@ -124,6 +124,8 @@ import { observeLightStates } from '../backends/select-backend.js';
 import type { AgentBackend } from '../backends/types.js';
 import { HERMES_NOT_CONNECTED, TierRouter } from '../domain/contract/tier-router.js';
 import { connectAgent, storedHermesCredentials } from './agent-wiring.js';
+import { HermesConnectionMonitor } from './hermes-connection-monitor.js';
+import { testResultOf } from '../domain/hermes-connection.js';
 import type { ModeState } from '../domain/settings/mode-resolver.js';
 import { wireModeAndConnections } from './mode-wiring.js';
 import { LiveHomeMonitor } from './live-home-monitor.js';
@@ -486,9 +488,11 @@ export class CapriSystem extends createSystem({
         startTeach: () => registration.startTeach(),
         startReteach: () => registration.startReteach(),
         runCommand: (text) => void voiceLoopRef.current?.runCommand(text),
-        openTextEntry: (purpose) => void textEntryRef.current?.open(purpose),
+        openAskHermes: () => void textEntryRef.current?.open(),
         isTextEntryAvailable: () => systemKeyboard.supported,
         isHermesConnected: () => routerRef.current?.connected ?? false,
+        isHermesPending: () => voiceLoopRef.current?.hermesPending ?? false,
+        cancelHermes: () => void voiceLoopRef.current?.cancelHermes(),
       },
       noteInput: () => noteUserInput(),
     });
@@ -518,7 +522,8 @@ export class CapriSystem extends createSystem({
           lights: hud.lightsView,
           teachPanelUp: registration.isPanelUp,
           keyboardOpen: systemKeyboard.isOpen,
-          textEntry: hud.menu.textTilesView,
+          askTile: hud.menu.askTileView,
+          hermesPending: voiceLoopRef.current?.hermesPending ?? false,
           commands: hud.commands,
         }),
       };
@@ -645,6 +650,22 @@ export class CapriSystem extends createSystem({
     };
     connectModeAgent(modeState);
     const router = new TierRouter({ agent: agentSlot });
+    // Hermes connection (task 34.5): tested at the start of each AR session, before a send while it is
+    // `failed`, and every 30 s while it is `failed` and visible, so a Hermes that comes back reconnects
+    // without a reload. A slow or long reply never changes it. Each AR launch also starts a new Hermes
+    // session, so context carries across messages and resets with the launch.
+    const hermesMonitor = new HermesConnectionMonitor({
+      initialState: agentSlot.connection.value,
+      test: async () => {
+        const result = await agentSlot.testConnection();
+        return result.ok ? 'ok' : testResultOf(result.error.kind);
+      },
+      clock: app.clock,
+      isVisible: () => world.visibilityState.peek() === VisibilityState.Visible,
+      onSessionStart: () => agentSlot.startSession(),
+    });
+    this.cleanupFuncs.push(agentSlot.connection.subscribe((state) => hermesMonitor.observe(state)));
+    this.cleanupFuncs.push(() => hermesMonitor.dispose());
     const taskModel = new TaskPanelModel();
     const taskFlow = new TaskFlow({
       agent: agentSlot,
@@ -721,9 +742,11 @@ export class CapriSystem extends createSystem({
       tasks: taskFlow,
       router,
       getLightState: (entityId) => lightStates?.value.find((state) => state.entityId === entityId),
-      getAvatarState: () => (presence.isSpawned ? { position: presence.position, mode: controller.mode } : undefined),
+      beforeSend: () => hermesMonitor.beforeSend(),
       // "ask hermes" (task 33.9, Requirement 33.57) opens the Ask Hermes prompt.
-      onHermesPrompt: () => void textEntryRef.current?.open('ask'),
+      onHermesPrompt: () => void textEntryRef.current?.open(),
+      // The Thinking_Indicator shows while an Ask Hermes request is pending (task 34.6).
+      onPendingChange: (pending) => voiceUi.setThinking(pending),
     });
     voiceLoopRef.current = voiceLoop;
     routerRef.current = router;
@@ -734,14 +757,10 @@ export class CapriSystem extends createSystem({
       stt.dispose();
       placeStore.detach();
     });
-    // Text entry (task 33.9): the System_Keyboard's text goes to the voice loop by purpose.
+    // Text entry (tasks 33.9, 34.6): the System_Keyboard opens only for Ask Hermes, and its text goes to Hermes.
     const textEntry = new TextEntry({
       keyboard: systemKeyboard,
-      targets: {
-        command: (text) => voiceLoop.submitText(text, 'keyboard'),
-        ask: (text) => voiceLoop.askHermes(text),
-        task: (text) => voiceLoop.startHermesTask(text),
-      },
+      ask: (text) => voiceLoop.askHermes(text),
       isHermesConnected: () => router.connected,
       sayNotConnected: () => persona.say(HERMES_NOT_CONNECTED),
       showLine: (text) => voiceUi.showFinal(text),
@@ -758,7 +777,7 @@ export class CapriSystem extends createSystem({
       dev.__capriKeyboard = {
         keyboard: systemKeyboard,
         textEntry,
-        open: (purpose: 'ask' | 'task' | 'command') => textEntry.open(purpose),
+        open: () => textEntry.open(),
         submit: (text: string) => systemKeyboard.submit(text),
         cancel: () => systemKeyboard.cancel(),
         setSupported: (value: boolean | undefined) => systemKeyboard.setSupportOverride(value),
@@ -793,6 +812,7 @@ export class CapriSystem extends createSystem({
         voiceLoop.updateOrchestrator();
         taskFlow.update(frame.dt, frame.time);
         liveMonitor.update(frame);
+        hermesMonitor.update(frame);
       }),
     );
     if (import.meta.env.DEV) {

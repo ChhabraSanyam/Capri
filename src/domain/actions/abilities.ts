@@ -8,15 +8,21 @@
  *   `perch`) into either a destination to glide to or a "surface missing" outcome. It applies the
  *   visibility policy, so the Avatar never walks out of the seated user's view (Requirement 11.8),
  *   and the room check, so no destination lies behind a wall or outside the room (Requirements
- *   33.32, 33.33).
+ *   33.32, 33.33). `perch` is not a spoken command since task 34.4; the Hermes contract can still
+ *   request it.
+ * - The Surface for `sit_on`, `perch`, and `move_to` is chosen among the Surfaces she can use: an
+ *   up-facing top and, for a sit or a perch, a target inside the room. A Surface that fails never
+ *   hides one that passes, so a repeated "sit on the table" does not depend on which table-labelled
+ *   planes the headset has reported so far (Requirements 34.25, 34.27).
  */
 import { AWAY_PLACEMENT } from '../../config/constants.js';
 import { visibilityPolicy } from '../destination-visibility.js';
 import type { Vec3 } from '../geometry.js';
 import type { MovePurpose } from '../avatar-state.js';
 import { idleHome, type HeadPose } from '../placement.js';
-import { homeInRoom, pullIntoRoom, roomViewFrom, type RoomView } from '../room-bounds.js';
+import { homeInRoom, insideRoom, pullIntoRoom, roomViewFrom, type RoomView } from '../room-bounds.js';
 import {
+  isSittable,
   mapLabel,
   moveTarget,
   perchTarget,
@@ -24,6 +30,7 @@ import {
   sitTarget,
   surfaceTopY,
   type Surface,
+  type SurfaceFilter,
   type SurfaceLabel,
 } from '../surfaces.js';
 import type { SurfaceMissingReason } from './persona-port.js';
@@ -158,12 +165,12 @@ export function planNavigation(request: NavigationRequest, ctx: NavigationContex
 
   const label = parseSurfaceName(request.surface);
   if (label === undefined) return missing(request.surface, 'not_found');
-  const surface = pickSurface(surfaces, label, head.position);
-  if (surface === undefined) return missing(request.surface, 'not_found');
+  const surface = pickSurface(surfaces, label, head.position, usableFor(request, head, room));
+  if (surface === undefined) return missing(request.surface, missingReason(label, surfaces));
 
   if (request.type === 'move_to') {
     const target = moveTarget(surface, head.position);
-    if (target === undefined) return missing(request.surface, 'unsuitable');
+    if (target === undefined) return missing(request.surface, 'not_found');
     // The nearest floor point to the user is under the user, so a floor trip goes to the idle home
     // on that floor instead.
     const destination =
@@ -173,7 +180,7 @@ export function planNavigation(request: NavigationRequest, ctx: NavigationContex
 
   const target =
     request.type === 'sit_on' ? sitTarget(surface, head.position) : perchTarget(surface, head.position);
-  if (target === undefined) return missing(request.surface, 'unsuitable');
+  if (target === undefined) return missing(request.surface, 'not_found');
   return visible(head, floorY, room, {
     kind: 'go',
     purpose: request.type === 'sit_on' ? 'sit' : 'perch',
@@ -181,6 +188,38 @@ export function planNavigation(request: NavigationRequest, ctx: NavigationContex
     facing: target.facing,
     surfaceId: surface.id,
   });
+}
+
+/**
+ * The test a Surface must pass before it can be chosen for a request: it has a target for the
+ * request, and a sit or perch target lies inside the room (the room check of task 33.7). Evaluated
+ * for every candidate, so the best usable Surface wins instead of the best Surface failing.
+ */
+function usableFor(request: NavigationRequest, head: HeadPose, room: RoomView): SurfaceFilter {
+  switch (request.type) {
+    case 'sit_on':
+      return (s) => {
+        const t = sitTarget(s, head.position);
+        return t !== undefined && insideRoom(head.position, t.position, room);
+      };
+    case 'perch':
+      return (s) => {
+        const t = perchTarget(s, head.position);
+        return t !== undefined && insideRoom(head.position, t.position, room);
+      };
+    default:
+      return (s) => moveTarget(s, head.position) !== undefined;
+  }
+}
+
+/**
+ * Why no Surface was usable. Nothing she can sit on (a table, a desk, or a couch) that passes the
+ * tests reads as "not found" (Requirement 34.27: "I can't find the table"). Another label that is
+ * mapped but has no up-facing top (a wall, a ceiling, the floor for a sit) is "unsuitable".
+ */
+function missingReason(label: SurfaceLabel, surfaces: readonly Surface[]): SurfaceMissingReason {
+  if (isSittable(label)) return 'not_found';
+  return surfaces.some((s) => s.label === label) ? 'unsuitable' : 'not_found';
 }
 
 function floorRef(floorY: number | undefined): { center: Vec3 } | undefined {

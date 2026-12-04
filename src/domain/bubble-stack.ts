@@ -89,3 +89,43 @@ function overlapsAt(center: Vec3, size: BubbleSize, speech: BubbleRect, marginM:
   const horizontal = Math.hypot(center.x - speech.center.x, center.z - speech.center.z);
   return horizontal < size.halfWidthM + speech.halfWidthM + marginM;
 }
+
+/**
+ * Place the Thinking_Indicator (task 34.6, Requirement 34.62). `anchor` is its own spot above Capri,
+ * `others` the rectangles of the Transcript_Bubble and the Speech_Bubble that are drawn (the first
+ * `count` entries). When one is in the way, the indicator goes `gapM` above it, and again above the next
+ * one if that is in the way too. The indicator only ever moves up, so every rectangle is passed at
+ * most once and the result clears all of them. Writes into `out`, so a per-frame caller allocates
+ * nothing. `kind` is `alone` or `stacked`; the indicator is never replaced.
+ */
+export function stackIndicator(
+  anchor: Vec3,
+  size: BubbleSize,
+  others: readonly BubbleRect[],
+  count: number,
+  gapM: number,
+  out: MutableStackPlacement = { kind: 'alone', x: 0, y: 0, z: 0 },
+): StackPlacement {
+  let y = anchor.y;
+  let stacked = false;
+  // One pass can lift the indicator over a rectangle that is below a higher one it now overlaps, so
+  // repeat until a pass changes nothing. Each rectangle lifts at most once, so `count + 1` passes end it.
+  for (let pass = 0; pass <= count; pass += 1) {
+    let lifted = false;
+    for (let i = 0; i < count; i += 1) {
+      const o = others[i]!;
+      const horizontal = Math.hypot(anchor.x - o.center.x, anchor.z - o.center.z);
+      if (horizontal >= size.halfWidthM + o.halfWidthM + gapM) continue;
+      if (Math.abs(y - o.center.y) >= size.halfHeightM + o.halfHeightM + gapM) continue;
+      y = o.center.y + o.halfHeightM + gapM + size.halfHeightM;
+      lifted = true;
+      stacked = true;
+    }
+    if (!lifted) break;
+  }
+  out.kind = stacked ? 'stacked' : 'alone';
+  out.x = anchor.x;
+  out.y = y;
+  out.z = anchor.z;
+  return out;
+}

@@ -6,106 +6,334 @@
       name="viewport"
       content="width=device-width, initial-scale=1, shrink-to-fit=no"
     />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0d12" />
     <link rel="icon" href="data:," />
     <title>Capri</title>
+    <!-- Styles only. The Content-Security-Policy (vercel.json) allows inline styles and no inline
+         scripts, so everything that must work before the app loads (the loading screen) is plain
+         HTML and CSS. Fonts are the system fonts: no external request. -->
     <style>
+      :root {
+        --bg: #0b0d12;
+        --surface: #12151d;
+        --surface-2: #181c27;
+        --line: #272c3b;
+        --text: #eef0f6;
+        --muted: #a9b0c2;
+        --accent: #6a46ff;
+        --accent-hover: #7d5cff;
+        --ok: #5fe3a1;
+        --warn: #ffcc66;
+        --bad: #ff9a9a;
+        --radius: 14px;
+        --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
       html,
       body {
         margin: 0;
-        height: 100%;
-        background: #101218;
-        color: #e8eaf0;
-        font-family: system-ui, sans-serif;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        font-size: 16px;
+        line-height: 1.5;
+        -webkit-text-size-adjust: 100%;
       }
       [hidden] {
         display: none !important;
+      }
+      p {
+        margin: 0;
       }
       #scene-container {
         position: fixed;
         inset: 0;
       }
+
+      /* ---------- Entry page ---------- */
+      /* The page sits over the 3D canvas. Only the column takes pointer input. */
       #entry {
         position: relative;
         z-index: 1;
-        max-width: 560px;
-        padding: 16px;
+        min-height: 100vh;
         display: flex;
-        flex-direction: column;
-        gap: 12px;
+        justify-content: center;
+        padding: 32px 16px 56px;
         pointer-events: none;
       }
-      #entry > *,
-      #entry section > * {
+      .shell {
+        width: 100%;
+        max-width: 520px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
         pointer-events: auto;
       }
-      h1 {
-        margin: 0;
-        font-size: 24px;
-      }
-      p {
-        margin: 0;
-        line-height: 1.4;
-      }
-      section {
+      .hero {
         display: flex;
         flex-direction: column;
         gap: 6px;
+        padding-top: 8px;
       }
-      button {
+      h1 {
+        margin: 0;
+        font-size: 44px;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+      }
+      .pitch {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+      }
+      .note {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      button,
+      summary {
         font: inherit;
-        padding: 10px 16px;
-        border-radius: 8px;
-        border: 1px solid #5a5d66;
-        background: #2a2f3d;
-        color: #fff;
-        cursor: pointer;
-        align-self: flex-start;
       }
-      button:disabled {
-        opacity: 0.5;
+      .btn {
+        min-height: 48px;
+        padding: 10px 18px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+        color: var(--text);
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn:hover:not(:disabled) {
+        border-color: #3b4260;
+      }
+      .btn:disabled {
+        opacity: 0.45;
         cursor: default;
       }
-      #enter-ar {
-        background: #5b3df5;
-        border-color: #7d65ff;
+      .btn-primary {
+        width: 100%;
+        min-height: 60px;
+        font-size: 20px;
+        letter-spacing: 0.01em;
+        border-color: transparent;
+        background: var(--accent);
+        color: #fff;
+      }
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: transparent;
+      }
+      .btn-danger {
+        border-color: #6b3a40;
+        background: #2a1a1d;
+        color: var(--bad);
+      }
+      :focus-visible {
+        outline: 3px solid #b6a6ff;
+        outline-offset: 2px;
+      }
+      #support-line {
+        font-size: 14px;
+        color: var(--muted);
       }
       #error-line {
-        color: #ff8f8f;
+        color: var(--bad);
+      }
+
+      /* Status row: voice model, microphone, mode. */
+      .status {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+      }
+      .status > li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+        min-height: 52px;
+        padding: 6px 14px;
+      }
+      .status > li + li {
+        border-top: 1px solid var(--line);
+      }
+      .status .btn {
+        min-height: 44px;
+        padding: 6px 14px;
+        font-size: 15px;
+      }
+      .dot-text {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: 15px;
+      }
+      .dot-text::before {
+        content: '';
+        flex: none;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #6b7287;
+      }
+      .dot-text[data-tone='ok']::before,
+      .dot-text[data-state='granted']::before {
+        background: var(--ok);
+      }
+      .dot-text[data-tone='pending']::before {
+        background: var(--warn);
+      }
+      .dot-text[data-tone='error']::before,
+      .dot-text[data-state='denied']::before {
+        background: var(--bad);
+      }
+      .status-label {
+        font-size: 15px;
+        color: var(--muted);
+      }
+      #model-preload {
+        display: flex;
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+      }
+      #model-preload progress {
+        flex: 1 1 100%;
+        order: 3;
+        margin-bottom: 8px;
+      }
+      #model-preload .btn {
+        min-height: 44px;
+      }
+      progress {
+        appearance: none;
+        -webkit-appearance: none;
+        height: 4px;
+        width: 100%;
+        border: 0;
+        border-radius: 999px;
+        background: var(--line);
+        color: var(--accent-hover);
+        overflow: hidden;
+      }
+      progress::-webkit-progress-bar {
+        background: var(--line);
+      }
+      progress::-webkit-progress-value {
+        background: var(--accent-hover);
+      }
+      progress::-moz-progress-bar {
+        background: var(--accent-hover);
       }
       #mode-badge {
         display: inline-block;
-        padding: 2px 10px;
+        padding: 2px 12px;
         border-radius: 999px;
-        border: 1px solid #7d65ff;
-        background: #2a2350;
+        border: 1px solid #6a58c9;
+        background: #231d4a;
+        font-size: 15px;
         font-weight: 600;
       }
       #mode-badge[data-mode='live'] {
-        border-color: #4ad08a;
-        background: #12372a;
+        border-color: #3f9d72;
+        background: #11332a;
       }
-      #mic-hint {
-        color: #c9cdd8;
-        font-size: 14px;
-      }
+
+      /* Connect your own home. */
       #connect-home {
-        border: 1px solid #3a3e4a;
-        border-radius: 10px;
-        padding: 10px 14px;
-        background: #161a24;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
       }
-      #connect-home summary {
-        cursor: pointer;
+      #connect-home > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 56px;
+        padding: 8px 16px;
         font-weight: 600;
-        font-size: 18px;
-        padding: 8px 0;
-        min-height: 32px;
+        cursor: pointer;
+        list-style: none;
+      }
+      #connect-home > summary::-webkit-details-marker {
+        display: none;
+      }
+      #connect-home > summary::after {
+        content: '';
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-right: 2px solid var(--muted);
+        border-bottom: 2px solid var(--muted);
+        transform: rotate(45deg);
+        transition: transform 0.15s ease;
+      }
+      #connect-home[open] > summary::after {
+        transform: rotate(-135deg);
+      }
+      .optional {
+        color: var(--muted);
+        font-weight: 400;
       }
       #connect-form {
         display: flex;
         flex-direction: column;
+        gap: 20px;
+        padding: 4px 16px 20px;
+      }
+      #connect-privacy {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      #connect-missing {
+        color: var(--warn);
+        font-size: 15px;
+      }
+      #connect-missing[data-tone='info'] {
+        color: var(--ok);
+      }
+      fieldset.group {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
         gap: 14px;
-        padding-top: 8px;
+      }
+      fieldset.group > legend {
+        padding: 0;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .field {
         display: flex;
@@ -114,21 +342,24 @@
       }
       .field label {
         font-weight: 600;
+        font-size: 15px;
       }
-      .field input {
+      .field input[type='text'],
+      .field input[type='password'] {
         font: inherit;
-        font-size: 18px;
         min-height: 48px;
-        box-sizing: border-box;
         width: 100%;
         padding: 10px 12px;
-        border-radius: 8px;
-        border: 1px solid #5a5d66;
-        background: #0c0e14;
-        color: #fff;
+        border-radius: 10px;
+        border: 1px solid #3a4057;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .field input::placeholder {
+        color: #7f869a;
       }
       .field input[aria-invalid='true'] {
-        border-color: #ff8f8f;
+        border-color: var(--bad);
       }
       .secret-row {
         display: flex;
@@ -138,34 +369,49 @@
         flex: 1;
         min-width: 0;
       }
-      .secret-row button {
-        min-width: 72px;
-        align-self: stretch;
+      .secret-row .btn {
+        min-width: 76px;
       }
       .help {
-        color: #c9cdd8;
         font-size: 14px;
+        color: var(--muted);
       }
       .field-error {
-        color: #ff8f8f;
-        font-size: 15px;
+        font-size: 14px;
+        color: var(--bad);
       }
       .switch {
         display: flex;
         align-items: center;
-        gap: 10px;
-        min-height: 44px;
+        gap: 12px;
+        min-height: 48px;
         cursor: pointer;
       }
       .switch input {
-        width: 26px;
-        height: 26px;
+        flex: none;
+        width: 24px;
+        height: 24px;
         margin: 0;
+        accent-color: var(--accent-hover);
       }
       .actions {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
+      }
+      .actions .btn {
+        flex: 1 1 140px;
+      }
+      #connect-save {
+        background: var(--accent);
+        border-color: transparent;
+        color: #fff;
+      }
+      #connect-save:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+      #connect-status {
+        font-size: 15px;
       }
       #connect-results {
         margin: 0;
@@ -173,131 +419,309 @@
         display: flex;
         flex-direction: column;
         gap: 6px;
+        font-size: 15px;
+      }
+      #connect-results:empty {
+        display: none;
       }
       #connect-results li[data-result='ok'] {
-        color: #7fe0a8;
+        color: var(--ok);
       }
       #connect-results li[data-result='failed'] {
-        color: #ffb3b3;
-      }
-      #capri-load {
-        border: 1px solid #3a3e4a;
-        border-radius: 10px;
-        padding: 10px 14px;
-        background: #161a24;
-      }
-      #capri-load[data-state='failed'] {
-        border-color: #ff8f8f;
-      }
-      #capri-load ul {
-        margin: 0;
-        padding-left: 20px;
-        font-size: 15px;
-        color: #c9cdd8;
-      }
-      #capri-load li[data-state='done'] {
-        color: #7fe0a8;
-      }
-      #capri-load li[data-state='failed'] {
-        color: #ffb3b3;
+        color: var(--bad);
       }
       #connect-forget {
-        border-color: #ff8f8f;
-        background: #3a1c1f;
+        align-self: flex-start;
+      }
+
+      /* ---------- Loading screen ---------- */
+      /* Plain HTML and CSS so it paints with the first HTML, before any script. The app takes it over
+         (ui/setup-page/load-screen.ts) and fades it out at Minimum_Ready. */
+      #load-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(ellipse at 50% 38%, #1b1640 0%, var(--bg) 62%);
+        opacity: 1;
+        transition: opacity 0.4s ease;
+      }
+      #load-screen[data-state='done'] {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .load-card {
+        width: 100%;
+        max-width: 420px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        text-align: center;
+      }
+      .load-mark {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #a995ff, var(--accent) 55%, #2a1c7a);
+        box-shadow: 0 0 48px rgba(106, 70, 255, 0.55);
+        animation: load-pulse 1.8s ease-in-out infinite;
+      }
+      #load-title {
+        margin: 8px 0 0;
+        font-size: 26px;
+        line-height: 1.2;
+      }
+      #load-line {
+        color: var(--muted);
+        min-height: 3em;
+      }
+      #load-bar {
+        position: relative;
+        width: 100%;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--line);
+        overflow: hidden;
+      }
+      #load-fill {
+        position: relative;
+        display: block;
+        height: 100%;
+        width: 0;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #5a3df0, #a58bff);
+        /* Before the app runs there is no real number. This estimate covers the app download and never
+           reaches the app's own share, so the bar only moves forward when the app takes over. */
+        animation: load-boot 12s cubic-bezier(0.15, 0.6, 0.25, 1) forwards;
+        transition: width 0.35s ease;
+      }
+      #load-fill::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+        transform: translateX(-100%);
+        animation: load-shimmer 1.3s linear infinite;
+      }
+      #load-screen[data-state='failed'] #load-fill {
+        background: var(--bad);
+      }
+      #load-screen[data-state='failed'] #load-fill::after,
+      #load-screen[data-state='failed'] .load-mark {
+        animation: none;
+      }
+      #load-percent {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+      }
+      #load-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+      }
+      #load-retry {
+        background: var(--accent);
+        border-color: transparent;
+        color: #fff;
+      }
+      /* If the app code never arrives, this appears without any script. */
+      #load-slow {
+        font-size: 14px;
+        color: var(--muted);
+        visibility: hidden;
+        animation: load-slow-show 0s linear 25s forwards;
+      }
+      #load-slow a {
+        color: #c9bcff;
+      }
+      #load-screen[data-state] #load-slow {
+        animation: none;
+        visibility: hidden;
+      }
+      @keyframes load-boot {
+        to {
+          width: 18%;
+        }
+      }
+      @keyframes load-shimmer {
+        to {
+          transform: translateX(100%);
+        }
+      }
+      @keyframes load-pulse {
+        50% {
+          transform: scale(1.08);
+          box-shadow: 0 0 72px rgba(106, 70, 255, 0.75);
+        }
+      }
+      @keyframes load-slow-show {
+        to {
+          visibility: visible;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .load-mark,
+        #load-fill::after {
+          animation: none;
+        }
+        #load-screen {
+          transition-duration: 0.01s;
+        }
+      }
+      @media (max-width: 420px) {
+        #entry {
+          padding: 24px 12px 48px;
+        }
+        h1 {
+          font-size: 38px;
+        }
       }
     </style>
   </head>
   <body>
     <div id="scene-container"></div>
+
+    <!-- Loading screen (tasks 27.1, 34.3). In the first HTML, so it shows from the first paint while the
+         app code, her avatar, and her voice lines load. -->
+    <div id="load-screen" role="status" aria-live="polite">
+      <div class="load-card">
+        <div class="load-mark" aria-hidden="true"></div>
+        <h2 id="load-title">Capri is jacking in...</h2>
+        <p id="load-line">Warming up the uplink.</p>
+        <div
+          id="load-bar"
+          role="progressbar"
+          aria-label="Loading Capri"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <span id="load-fill"></span>
+        </div>
+        <p id="load-percent">Loading the app...</p>
+        <div id="load-actions" hidden>
+          <button id="load-retry" class="btn" type="button">Retry</button>
+          <button id="load-continue" class="btn" type="button" hidden>Continue anyway</button>
+        </div>
+        <p id="load-slow">Taking longer than usual. <a href="">Reload the page</a></p>
+      </div>
+    </div>
+
     <main id="entry">
-      <h1>Capri</h1>
-      <!-- Shown from the first paint, before any script runs: zero configuration means Mock Mode. -->
-      <section id="mode-banner" aria-label="Mode">
-        <p><span id="mode-badge">Mock Mode</span></p>
-        <p id="mode-detail">
+      <div class="shell">
+        <header class="hero">
+          <h1>Capri</h1>
+          <p class="pitch">A playful AR companion who lives in your room and runs your lights.</p>
+        </header>
+
+        <section class="card" aria-label="Start">
+          <button id="enter-ar" class="btn btn-primary" type="button" disabled>Enter AR</button>
+          <p id="support-line" aria-live="polite">Checking AR support...</p>
+          <p id="error-line" role="alert" hidden></p>
+          <p class="note">Enter AR works with or without the microphone and the voice model.</p>
+        </section>
+
+        <!-- Status row: voice model, microphone, mode. -->
+        <ul class="status" aria-label="Status">
+          <li>
+            <!-- Voice model progress is mounted here by the Model_Preload (task 13.21). -->
+            <div id="model-preload" aria-live="polite">
+              <p class="dot-text" data-tone="idle">Voice model: waiting</p>
+            </div>
+          </li>
+          <li id="mic-step">
+            <p id="mic-status" class="dot-text" aria-live="polite">Microphone: not requested yet.</p>
+            <button id="mic-enable" class="btn" type="button">Enable microphone</button>
+          </li>
+          <li>
+            <p class="status-label">Mode</p>
+            <p><span id="mode-badge">Mock Mode</span></p>
+          </li>
+        </ul>
+        <!-- Shown from the first paint, before any script runs: zero configuration means Mock Mode. -->
+        <p id="mode-detail" class="note">
           Three virtual bulbs appear in your room. Nothing is sent to Home Assistant or any other
           server. No setup needed.
         </p>
-      </section>
-      <!-- Loading screen (task 27.1). This text shows from the first paint, while the app itself is
-           still downloading. The loading view replaces it with the avatar and voice line progress. -->
-      <section id="capri-load" aria-live="polite">
-        <p><strong>Capri is jacking in...</strong></p>
-        <p>Loading the app. This takes a moment the first time.</p>
-      </section>
-      <p id="support-line">Checking AR support...</p>
-      <section id="mic-step" aria-labelledby="mic-heading">
-        <p id="mic-heading"><strong>Optional.</strong> Allow the microphone here, before AR, for voice commands.</p>
-        <button id="mic-enable" type="button">Enable microphone</button>
-        <p id="mic-status" aria-live="polite">Microphone: not requested yet.</p>
-        <p id="mic-hint" hidden></p>
-      </section>
-      <!-- Voice model download progress is mounted here by the Model_Preload (task 13.21). -->
-      <section id="model-preload" aria-live="polite"></section>
-      <section>
-        <p><strong>Start here.</strong> Enter AR works with or without the microphone and the voice model.</p>
-        <button id="enter-ar" type="button" disabled>Enter AR</button>
-        <p id="error-line" role="alert" hidden></p>
-      </section>
-      <!-- Optional Live Mode settings (task 25.9). Closed by default: Mock Mode needs none of this. -->
-      <details id="connect-home">
-        <summary>Connect your own home (optional)</summary>
-        <form id="connect-form" novalidate autocomplete="off" aria-describedby="connect-privacy">
-          <p id="connect-privacy">
-            These settings are stored only on this device and are sent only to the addresses you
-            enter here. Capri never logs them.
-          </p>
-          <p id="connect-missing" aria-live="polite" hidden></p>
-          <div class="field">
-            <label for="ha-url">Home Assistant URL</label>
-            <input id="ha-url" name="ha_url" type="text" inputmode="url" placeholder="https://your-home.example"
-              autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-              aria-describedby="ha-url-help ha-url-error" />
-            <p id="ha-url-help" class="help">Starts with https://. Plain http does not work from this page.</p>
-            <p id="ha-url-error" class="field-error" hidden></p>
-          </div>
-          <div class="field">
-            <label for="ha-token">Home Assistant long-lived token</label>
-            <div class="secret-row">
-              <input id="ha-token" name="ha_token" type="password" autocomplete="off" autocapitalize="none"
-                autocorrect="off" spellcheck="false" aria-describedby="ha-token-help ha-token-error" />
-              <button id="ha-token-show" type="button" aria-controls="ha-token" aria-pressed="false"
-                aria-label="Show Home Assistant token">Show</button>
+        <p id="mic-hint" class="note" hidden></p>
+
+        <!-- Optional Live Mode settings (task 25.9). Closed by default: Mock Mode needs none of this.
+             Saving a complete Home Assistant or Hermes set switches to Live Mode (task 34.3). -->
+        <details id="connect-home">
+          <summary>
+            <span>Connect your own home <span class="optional">(optional)</span></span>
+          </summary>
+          <form id="connect-form" novalidate autocomplete="off" aria-describedby="connect-privacy">
+            <p id="connect-privacy">
+              These settings are stored only on this device and are sent only to the addresses you
+              enter here. Capri never logs them. Saving a complete Home Assistant or Hermes set
+              switches Capri to Live Mode. Forget credentials switches back to Mock Mode.
+            </p>
+            <p id="connect-missing" aria-live="polite" hidden></p>
+            <fieldset class="group">
+              <legend>Home Assistant</legend>
+              <div class="field">
+                <label for="ha-url">Home Assistant URL</label>
+                <input id="ha-url" name="ha_url" type="text" inputmode="url" placeholder="https://your-home.example"
+                  autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                  aria-describedby="ha-url-help ha-url-error" />
+                <p id="ha-url-help" class="help">Starts with https://. Plain http does not work from this page.</p>
+                <p id="ha-url-error" class="field-error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="ha-token">Home Assistant long-lived token</label>
+                <div class="secret-row">
+                  <input id="ha-token" name="ha_token" type="password" autocomplete="off" autocapitalize="none"
+                    autocorrect="off" spellcheck="false" aria-describedby="ha-token-help ha-token-error" />
+                  <button id="ha-token-show" class="btn" type="button" aria-controls="ha-token" aria-pressed="false"
+                    aria-label="Show Home Assistant token">Show</button>
+                </div>
+                <p id="ha-token-help" class="help">Create one in Home Assistant under your profile, Security, Long-lived access tokens. Paste it here.</p>
+                <p id="ha-token-error" class="field-error" hidden></p>
+              </div>
+            </fieldset>
+            <fieldset class="group">
+              <legend>Hermes</legend>
+              <p id="hermes-about" class="help">Hermes is an AI agent that answers the questions and runs the tasks you give Capri through Ask Hermes in her menu.</p>
+              <div class="field">
+                <label for="hermes-url">Hermes URL</label>
+                <input id="hermes-url" name="hermes_url" type="text" inputmode="url" placeholder="https://your-hermes.example"
+                  autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                  aria-describedby="hermes-url-help hermes-url-error" />
+                <p id="hermes-url-help" class="help">Optional. Starts with https://.</p>
+                <p id="hermes-url-error" class="field-error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="hermes-key">Hermes key</label>
+                <div class="secret-row">
+                  <input id="hermes-key" name="hermes_key" type="password" autocomplete="off" autocapitalize="none"
+                    autocorrect="off" spellcheck="false" aria-describedby="hermes-key-error" />
+                  <button id="hermes-key-show" class="btn" type="button" aria-controls="hermes-key" aria-pressed="false"
+                    aria-label="Show Hermes key">Show</button>
+                </div>
+                <p id="hermes-key-error" class="field-error" hidden></p>
+              </div>
+            </fieldset>
+            <div>
+              <label class="switch"><input id="remember" type="checkbox" role="switch" checked /> Remember on this device</label>
+              <p class="help">With Remember off, the settings are kept only until you close this tab.</p>
             </div>
-            <p id="ha-token-help" class="help">Create one in Home Assistant under your profile, Security, Long-lived access tokens. Paste it here.</p>
-            <p id="ha-token-error" class="field-error" hidden></p>
-          </div>
-          <p id="hermes-about" class="help">Hermes is an AI agent that answers the questions and runs the longer tasks you give Capri from Ask Hermes and Give Hermes a task in her menu.</p>
-          <div class="field">
-            <label for="hermes-url">Hermes URL</label>
-            <input id="hermes-url" name="hermes_url" type="text" inputmode="url" placeholder="https://your-hermes.example"
-              autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-              aria-describedby="hermes-url-help hermes-url-error" />
-            <p id="hermes-url-help" class="help">Optional. Starts with https://.</p>
-            <p id="hermes-url-error" class="field-error" hidden></p>
-          </div>
-          <div class="field">
-            <label for="hermes-key">Hermes key</label>
-            <div class="secret-row">
-              <input id="hermes-key" name="hermes_key" type="password" autocomplete="off" autocapitalize="none"
-                autocorrect="off" spellcheck="false" aria-describedby="hermes-key-error" />
-              <button id="hermes-key-show" type="button" aria-controls="hermes-key" aria-pressed="false"
-                aria-label="Show Hermes key">Show</button>
+            <div class="actions">
+              <button id="connect-save" class="btn" type="submit">Save</button>
+              <button id="connect-test" class="btn" type="button">Test connections</button>
             </div>
-            <p id="hermes-key-error" class="field-error" hidden></p>
-          </div>
-          <label class="switch"><input id="live-mode" type="checkbox" role="switch" /> Live Mode (use my Home Assistant instead of the virtual bulbs)</label>
-          <label class="switch"><input id="remember" type="checkbox" role="switch" checked /> Remember on this device</label>
-          <p class="help">With Remember off, the settings are kept only until you close this tab.</p>
-          <div class="actions">
-            <button id="connect-save" type="submit">Save</button>
-            <button id="connect-test" type="button">Test connections</button>
-          </div>
-          <p id="connect-status" role="status" aria-live="polite" hidden></p>
-          <ul id="connect-results" aria-label="Connection test results"></ul>
-          <button id="connect-forget" type="button">Forget credentials</button>
-        </form>
-      </details>
+            <p id="connect-status" role="status" aria-live="polite" hidden></p>
+            <ul id="connect-results" aria-label="Connection test results"></ul>
+            <button id="connect-forget" class="btn btn-danger" type="button">Forget credentials</button>
+          </form>
+        </details>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -1,6 +1,6 @@
 /**
  * Developer test panel (task 7.10, Requirements 11.1 to 11.5, 11.7, 11.8). A hand-operated panel
- * with one button per spatial ability: Come here, Sit on table, Perch on table, Look at me, Point
+ * with one button per spatial ability: Come here, Look at me, Sit on table, Sit on couch, Point
  * at floor, and Go away, plus "Teach a light", which opens the teach flow (a dev route; users open it
  * from the HUD_Menu Lights tile, task 33.8). Poke a button with a fingertip or pinch at it from a distance. It reads no
  * controller input: IWSDK turns hand pokes and pinch rays into click events.

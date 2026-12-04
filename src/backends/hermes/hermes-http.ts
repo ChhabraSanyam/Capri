@@ -5,11 +5,13 @@
  *   request goes to the configured `https://` Hermes origin and nowhere else.
  * - The key goes into `Authorization: Bearer <key>` and nowhere else: not into a URL, a log line, or
  *   an error. Only CORS-allowed request headers are sent (section F).
- * - Every call has a timeout and honours the caller's `AbortSignal`.
+ * - Every short call (start a run, approval, stop, health, capabilities) has the 15 s connect timeout
+ *   (`HERMES_CONNECT_TIMEOUT_MS`) and honours the caller's `AbortSignal`. Nothing times out a run's
+ *   reply: the event stream has a connect timeout for its response head and then none (task 34.5).
  * - Errors are fixed text keyed by kind and status. Bodies, headers, and URLs never enter one.
  * - Logs carry the host, the path (no query), and the status or error kind. Never a body.
- * - JSON is parsed with a reviver that drops every `reasoning_content` key, so the chain of thought
- *   in a chat reply is never held as a value anywhere in Capri (section D).
+ * - JSON is parsed with a reviver that drops every `reasoning_content` key, so a chain of thought
+ *   in any reply is never held as a value anywhere in Capri.
  */
 import { TIER2 } from '../../config/constants.js';
 import { endpointPath, type GuardedEndpoint } from '../../domain/settings/url-guard.js';
@@ -19,7 +21,7 @@ import type { FetchLike, HermesAuth, HermesLog, HermesReply, HermesRequest } fro
 export const HERMES_ERRORS = {
   network:
     'Could not reach Hermes. Check the Hermes URL, the network, and that Hermes allows this site (CORS).',
-  timeout: 'Hermes took too long to answer.',
+  timeout: 'Could not open a connection to Hermes in time.',
   cancelled: 'The request was cancelled before it finished.',
   auth: 'Hermes did not accept the key. Check the Hermes key.',
   notFound: 'Hermes does not know that address. Check the Hermes URL.',
@@ -64,8 +66,8 @@ export interface Deadline {
   readonly signal: AbortSignal;
   /** Why it aborted, or `undefined` while it has not. */
   readonly why: () => 'timeout' | 'cancelled' | undefined;
-  /** Restart the timer (stream idle timeout). */
-  readonly reset: (ms?: number) => void;
+  /** Stop the timer for good: the connection is open, so only the caller's abort can end it now. */
+  readonly disarm: () => void;
   readonly dispose: () => void;
 }
 
@@ -92,8 +94,9 @@ export function createDeadline(timeoutMs: number, parent?: AbortSignal): Deadlin
   return {
     signal: controller.signal,
     why: () => why,
-    reset: (ms = timeoutMs) => {
-      if (why === undefined) arm(ms);
+    disarm: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
     },
     dispose: () => {
       if (timer !== undefined) clearTimeout(timer);

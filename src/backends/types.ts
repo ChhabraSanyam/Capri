@@ -11,8 +11,6 @@
  */
 import type { SupportedActionType } from '../domain/actions/abilities.js';
 import type { Emotion, GestureId } from '../domain/animation-types.js';
-import type { SpatialContext } from '../domain/context/spatial-context.js';
-import type { TaskKind } from '../domain/speech-lang/phrases.js';
 import type { ApprovalDecision } from '../domain/contract/task-model.js';
 
 /** Connection state shown by the Status_Indicator (Requirement 27.3). */
@@ -128,26 +126,22 @@ export interface ResponseContract {
 /** Why an action from a Tier 2 reply does not run (`validateContract`, `gateAction`). */
 export type ActionRejection = 'unsupported_type' | 'unknown_target' | 'bad_params';
 
-/** A free-form line for the agent, with the Spatial_Context of the moment (Requirement 20.3). */
-export interface AgentChatRequest {
+/**
+ * One Ask Hermes request (task 34.5, Requirement 34.35): the user's words and the short room note
+ * (`buildSpatialNote`). There is one request kind. Hermes decides whether to answer with a sentence,
+ * use tools, or ask for an approval.
+ */
+export interface AgentAskRequest {
   text: string;
-  context: SpatialContext;
-}
-
-/** A task the user asked for. `kind` comes from the resolver's `task` command (`TASK_PHRASES`). */
-export interface AgentTaskRequest {
-  kind: TaskKind;
-  /** The normalised phrase the user said, such as `run my evening routine`. */
-  text: string;
-  /** The Spatial_Context when the task was asked for. The live adapter sends it with the task. */
-  context?: SpatialContext;
+  /** The room note: the pointed device name and the registered devices with on or off. Plain text. */
+  note?: string;
 }
 
 /** Where a task stands. Terminal states (`completed`, `failed`) are final. */
 export type TaskStatus = 'running' | 'completed' | 'failed';
 
 /**
- * One step in a task's life. `fraction` is 0..1. A stream ends after one `completed` or `failed`
+ * One step in a run's life. `fraction` is 0..1. A stream ends after one `completed` or `failed`
  * event, and a cancelled task ends with `failed`.
  *
  * - `progress`: a percentage-style update, for agents that report a fraction.
@@ -184,9 +178,22 @@ export interface TaskHandle {
 export interface AgentBackend {
   readonly kind: 'mock' | 'live';
   readonly connection: Observable<ConnectionState>;
+  /**
+   * Check that the agent is reachable and accepts the key. This (and only this) moves `connection`
+   * between `connected` and `failed`: a slow reply or a dropped stream never does (Requirement 34.49).
+   */
   testConnection(): Promise<Result<{ detail: string }>>;
-  chat(req: AgentChatRequest, signal?: AbortSignal): Promise<Result<ResponseContract>>;
-  startTask(req: AgentTaskRequest): Promise<Result<TaskHandle>>;
+  /**
+   * Start a new conversation session (Requirement 34.42, 34.45): called at the start of each AR
+   * launch. Later requests carry the new session id, so Hermes starts fresh context.
+   */
+  startSession(): void;
+  /**
+   * Ask Hermes. One run, for every request. The handle's events carry steps, approvals, and one final
+   * `completed` (with the output text) or `failed`. There is no timeout on the run: it ends when
+   * Hermes finishes it or the user cancels (`TaskHandle.cancel`).
+   */
+  ask(req: AgentAskRequest): Promise<Result<TaskHandle>>;
 }
 
 // The live adapter's seams (`HermesWire`, `TaskEventSource`) live in `backends/hermes/hermes-adapter.ts`

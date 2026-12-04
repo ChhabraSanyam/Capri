@@ -1991,6 +1991,132 @@
         "chatSessionId": "sess_c3a60672-658c-421d-aee6-50ba63c02394",
         "timestamp": 1795038362861
       }
+    ],
+    "34.1 Fix push-to-talk activating when the left hand leaves view": [
+      {
+        "executionId": "7d5e4115-d12e-4674-a828-e7e54957bf5e",
+        "chatSessionId": "sess_c3a60672-658c-421d-aee6-50ba63c02394",
+        "timestamp": 1795632847591
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796303634935
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796305215805
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796305688458
+      }
+    ],
+    "34.2 Make voice lines relevant to the situation": [
+      {
+        "executionId": "7d5e4115-d12e-4674-a828-e7e54957bf5e",
+        "chatSessionId": "sess_c3a60672-658c-421d-aee6-50ba63c02394",
+        "timestamp": 1795632848035
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796303635045
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796305228835
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796306113911
+      }
+    ],
+    "34.3 Polish the pre-AR web page, make the loading screen visible, and auto-switch to Live Mode": [
+      {
+        "executionId": "7d5e4115-d12e-4674-a828-e7e54957bf5e",
+        "chatSessionId": "sess_c3a60672-658c-421d-aee6-50ba63c02394",
+        "timestamp": 1795632848341
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796303635105
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796305231538
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796306114197
+      }
+    ],
+    "34.4 Fix and trim the spatial commands": [
+      {
+        "executionId": "7d5e4115-d12e-4674-a828-e7e54957bf5e",
+        "chatSessionId": "sess_c3a60672-658c-421d-aee6-50ba63c02394",
+        "timestamp": 1795632848666
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796303635177
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796305688985
+      }
+    ],
+    "34.5 Hermes backend: one path, one session, no timeout, reconnect, smaller context": [
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796306120837
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796309566966
+      }
+    ],
+    "34.6 HUD simplification, single Hermes entry, thinking indicator": [
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796309567606
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796310870541
+      }
+    ],
+    "34.7 Update docs for round 2": [
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796310871220
+      },
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796311684693
+      }
+    ],
+    "34. Headset round 2 fixes [POST-MVD]": [
+      {
+        "executionId": "6ba0dbc9-e1d2-4a66-a578-5906630f1e4b",
+        "chatSessionId": "sess_82a57471-7bab-4a0d-a67f-2b1398fbdd60",
+        "timestamp": 1796311684828
+      }
     ]
   }
 }

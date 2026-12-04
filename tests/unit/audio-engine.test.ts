@@ -88,9 +88,9 @@ const SAMPLE_COUNT = 512;
 
 const INDEX = {
   lines: [
-    { id: 'greeting_01', category: 'greeting', claims: 'neutral', file: 'greeting_01.mp3', text: 'Hi there!' },
-    { id: 'confirm_01', category: 'confirm', claims: 'ack', file: 'confirm_01.mp3', text: 'On it.' },
-    { id: 'quip_01', category: 'quip', claims: 'done', file: 'quip_01.mp3', text: 'Easy.' },
+    { id: 'greeting_01', situation: 'greeting', claims: 'neutral', file: 'greeting_01.mp3', text: 'Hi there!' },
+    { id: 'light_ack_01', situation: 'light_ack', claims: 'ack', file: 'light_ack_01.mp3', text: 'On it.' },
+    { id: 'light_success_01', situation: 'light_success', claims: 'done', file: 'light_success_01.mp3', text: 'Easy.' },
   ],
 };
 
@@ -110,7 +110,7 @@ interface Setup {
 
 function setup(options: { index?: unknown; files?: string[]; ttsUsable?: boolean } = {}): Setup {
   const ctx = new FakeContext();
-  const files = new Set(options.files ?? ['greeting_01', 'confirm_01', 'quip_01']);
+  const files = new Set(options.files ?? ['greeting_01', 'light_ack_01', 'light_success_01']);
   for (const f of files) ctx.decodable.add(f);
   const index = 'index' in options ? options.index : INDEX;
   const fetcher = (url: string): Promise<Response> => {
@@ -149,15 +149,15 @@ const settle = async (): Promise<void> => {
 };
 
 describe('AudioEngine', () => {
-  it('creates and resumes the context only in unlock, and preloads greeting and confirm', async () => {
+  it('creates and resumes the context only in unlock, and preloads greeting and light acknowledgement lines', async () => {
     const { engine, ctx } = setup();
     await engine.loadLibrary();
     expect(ctx.state).toBe('suspended');
     expect(await engine.unlock()).toBe(true);
     await settle();
     expect(engine.voice.peekBuffer('greeting_01')).toBeDefined();
-    expect(engine.voice.peekBuffer('confirm_01')).toBeDefined();
-    expect(engine.voice.peekBuffer('quip_01')).toBeUndefined();
+    expect(engine.voice.peekBuffer('light_ack_01')).toBeDefined();
+    expect(engine.voice.peekBuffer('light_success_01')).toBeUndefined();
   });
 
   it('plays a library line with the mouth fed by the analyser, then finishes', async () => {
@@ -210,7 +210,7 @@ describe('AudioEngine', () => {
     await engine.loadLibrary();
     await engine.unlock();
     await settle();
-    const done = engine.say({ text: 'Easy.', libraryId: 'quip_01' });
+    const done = engine.say({ text: 'Easy.', libraryId: 'light_success_01' });
     await settle();
     expect(engine.libraryPlaying).toBe(true);
     ctx.sources[0]!.onended?.();
@@ -239,7 +239,7 @@ describe('AudioEngine', () => {
     await engine.loadLibrary();
     await engine.unlock();
     await settle();
-    const done = engine.say({ text: 'Easy.', libraryId: 'quip_01' });
+    const done = engine.say({ text: 'Easy.', libraryId: 'light_success_01' });
     await settle();
     expect(engine.libraryPlaying).toBe(false);
     expect(ctx.oscillators.length).toBeGreaterThan(0);
@@ -249,11 +249,11 @@ describe('AudioEngine', () => {
 
   it('degrades when a file is served but fails to decode', async () => {
     const { engine, ctx } = setup();
-    ctx.decodable.delete('quip_01');
+    ctx.decodable.delete('light_success_01');
     await engine.loadLibrary();
     await engine.unlock();
     await settle();
-    const done = engine.say({ text: 'Easy.', libraryId: 'quip_01' });
+    const done = engine.say({ text: 'Easy.', libraryId: 'light_success_01' });
     await settle();
     expect(engine.libraryPlaying).toBe(false);
     ctx.oscillators[ctx.oscillators.length - 1]!.onended?.();

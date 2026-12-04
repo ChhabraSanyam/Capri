@@ -1,5 +1,5 @@
 /**
- * Wrist_Button and HUD_Menu wiring (tasks 33.8 and 33.9, Requirements 33.35 to 33.58).
+ * Wrist_Button and HUD_Menu wiring (tasks 33.8, 33.9 and 34.6, Requirements 33.35 to 33.58, 34.55 to 34.63).
  *
  * - The Wrist_Button shows on the non-dominant wrist while that palm faces the head
  *   (`PalmFacingDetector`: within 45 degrees, with hysteresis, a short dwell before it shows and a
@@ -17,15 +17,16 @@
  *   back out on the same button) and a pinch dwell (the aim ray must rest on the button first). A
  *   finger that passes through the menu on its way to a light presses nothing. UIKit clicks are not
  *   used, because a UIKit poke fires for such a pass as well.
- * - Tiles: Status, Lights, and Commands switch the content. Commands (task 33.9) shows the command
- *   catalog built from the phrase table (`buildCommandCatalog`), in group tabs and pages; a lit row
- *   runs its phrase through `processText` like speech, and Type opens the system keyboard for a typed
- *   command. Ask Hermes and Give Hermes a task open the system keyboard while Hermes is connected;
- *   while it is not they read "Set up Hermes on the 2D page", and a press makes Capri say so and keeps
- *   the menu open. Without the system keyboard the two tiles and Type are hidden and a note shows.
- *   Teach a light, Re-teach lights, a command row, and a text prompt start a flow, which closes the
- *   menu. Close closes it. It also closes after 30 s without an interaction. Every accepted press,
- *   and every Wrist_Button poke, is user input for the personality wiring (`noteInput`).
+ * - Tiles: Status, Lights, and Commands switch the content. Commands shows the command catalog built
+ *   from the phrase table (`buildCommandCatalog`: the Lights and Capri groups), in group tabs and
+ *   pages; a lit row runs its phrase through `processText` like speech. Ask Hermes (task 34.6) is the
+ *   only way to Hermes: it opens the system keyboard while Hermes is connected; while it is not, the
+ *   tile reads "Set up Hermes on the 2D page", and a press makes Capri say so and keeps the menu
+ *   open. While a request is pending the tile reads "Cancel" and a press cancels the request. Without
+ *   the system keyboard the tile is hidden and a note shows. Teach a light, Re-teach lights, a command
+ *   row, and the keyboard prompt start a flow, which closes the menu. Close closes it. It also closes
+ *   after 30 s without an interaction. Every accepted press, and every Wrist_Button poke, is user
+ *   input for the personality wiring (`noteInput`).
  *
  * Stages: `updatePointing(frame)` in the `pointing` stage (after the registration and the Task_Panel,
  * before the pointing wiring), `updateUi(frame)` in the `vfxUi` stage. A quiet frame allocates
@@ -45,7 +46,6 @@ import {
   commandsPage,
   HUD_CMD_NEXT_ID,
   HUD_CMD_PREV_ID,
-  HUD_CMD_TYPE_ID,
   HUD_RETEACH_ID,
   HUD_TEACH_ID,
   hudTileOfCell,
@@ -63,7 +63,6 @@ import { WristButton } from '../ui/hud/wrist-button.js';
 import { forwardFromQuaternion } from '../xr/head.js';
 import type { FrameContext } from './frame-context.js';
 import type { Logger } from './logger.js';
-import type { TextEntryPurpose } from './text-entry.js';
 
 /** What the tiles do. Each returns quickly; a flow runs on its own afterwards. */
 export interface HudActions {
@@ -73,12 +72,16 @@ export interface HudActions {
   startReteach(): boolean;
   /** A lit Commands row: its phrase through `processText`, like speech (Requirement 33.51). */
   runCommand(text: string): void;
-  /** Ask Hermes, Give Hermes a task, or Type a command: open the system keyboard (`TextEntry`). */
-  openTextEntry(purpose: TextEntryPurpose): void;
+  /** Ask Hermes: open the system keyboard (`TextEntry`), or say the not-connected line. */
+  openAskHermes(): void;
   /** The System_Keyboard can show in this session (A22). */
   isTextEntryAvailable(): boolean;
-  /** Hermes is connected, so the Hermes tiles open the keyboard. */
+  /** Hermes is connected, so the Ask Hermes tile opens the keyboard. */
   isHermesConnected(): boolean;
+  /** A Hermes request is pending: the Ask Hermes tile reads Cancel (Requirement 34.63). */
+  isHermesPending(): boolean;
+  /** Cancel the pending Hermes request. */
+  cancelHermes(): void;
 }
 
 export interface HudWiringDeps {
@@ -131,7 +134,7 @@ export class HudWiring {
     this.catalog = buildCommandCatalog(PHRASE_TABLE, records);
     this.menu.setLights(this.lights);
     this.menu.setCommands(this.currentPage());
-    this.refreshTextTiles();
+    this.refreshAskTile();
     this.unsubscribe = deps.registry.subscribe((next) => {
       this.lights = buildLightsView(next);
       this.catalog = buildCommandCatalog(PHRASE_TABLE, next);
@@ -228,7 +231,7 @@ export class HudWiring {
     if (press !== undefined) this.onCell(press.cellId);
   }
 
-  /** The `vfxUi` stage: draw the Wrist_Button and keep the status chips and text tiles current. */
+  /** The `vfxUi` stage: draw the Wrist_Button and keep the status chips and the Ask Hermes tile current. */
   updateUi(frame: FrameContext): void {
     if (!frame.inSession) {
       this.wrist.update(undefined, false, frame.time);
@@ -237,7 +240,7 @@ export class HudWiring {
     this.wrist.update(this.buttonShown ? this.buttonPos : undefined, this.model.isOpen, frame.time);
     if (this.model.isOpen) {
       this.menu.setChips(this.deps.chips.chips, this.deps.chips.revision);
-      this.refreshTextTiles();
+      this.refreshAskTile();
     }
   }
 
@@ -270,9 +273,10 @@ export class HudWiring {
     return page;
   }
 
-  /** Text entry available, Hermes connected: two boolean reads, a redraw only on a change. */
-  private refreshTextTiles(): void {
-    this.menu.setTextTiles(this.deps.actions.isTextEntryAvailable(), this.deps.actions.isHermesConnected());
+  /** Text entry available, Hermes connected, request pending: three boolean reads, a redraw only on a change. */
+  private refreshAskTile(): void {
+    const a = this.deps.actions;
+    this.menu.setAskTile(a.isTextEntryAvailable(), a.isHermesConnected(), a.isHermesPending());
   }
 
   private readHead(frame: FrameContext): { position: Vec3; forward: Vec3 } {
@@ -297,7 +301,7 @@ export class HudWiring {
         this.everOpened = true;
         this.menu.setPose(state.pose);
         this.menu.setChips(this.deps.chips.chips, this.deps.chips.revision);
-        this.refreshTextTiles();
+        this.refreshAskTile();
       }
       if (this.menu.currentTile !== state.tile) this.menu.setTile(state.tile);
       this.menu.setShown(true);
@@ -341,8 +345,8 @@ export class HudWiring {
     const actions = this.deps.actions;
     if (tile === 'status' || tile === 'lights' || tile === 'commands') {
       this.model.selectTile(tile, now);
-    } else if (tile === 'ask' || tile === 'task') {
-      this.onTextTile(tile, now);
+    } else if (tile === 'ask') {
+      this.onAskTile(now);
     } else if (tile === 'close') {
       this.model.close('close');
     } else if (cellId === HUD_TEACH_ID || cellId === HUD_RETEACH_ID) {
@@ -356,9 +360,15 @@ export class HudWiring {
     this.applyModel();
   }
 
-  private onTextTile(tile: 'ask' | 'task', now: number): void {
+  private onAskTile(now: number): void {
     const actions = this.deps.actions;
-    const name = tile === 'ask' ? 'Ask Hermes' : 'Give Hermes a task';
+    if (actions.isHermesPending()) {
+      // The tile reads Cancel: stop the request. The menu stays so the tile can turn back into Ask Hermes.
+      this.deps.logger.info('hud: Cancel -> the pending Hermes request');
+      this.model.interact(now);
+      actions.cancelHermes();
+      return;
+    }
     if (!actions.isTextEntryAvailable()) {
       // Hidden without the keyboard; a press can only come from the dev seam.
       this.model.interact(now);
@@ -366,16 +376,15 @@ export class HudWiring {
     }
     if (!actions.isHermesConnected()) {
       // The tile reads "Set up Hermes on the 2D page"; Capri says so, and the menu stays.
-      this.deps.logger.info(`hud: ${name} while Hermes is not connected`);
+      this.deps.logger.info('hud: Ask Hermes while Hermes is not connected');
       this.model.interact(now);
-      actions.openTextEntry(tile);
+      actions.openAskHermes();
       return;
     }
-    this.deps.logger.info(`hud: ${name} -> system keyboard`);
+    this.deps.logger.info('hud: Ask Hermes -> system keyboard');
     this.model.startFlow(now);
-    actions.openTextEntry(tile);
+    actions.openAskHermes();
   }
-
   private onCommandsCell(cellId: string, now: number): void {
     if (this.model.state.kind !== 'open' || this.model.state.tile !== 'commands') return;
     const actions = this.deps.actions;
@@ -390,16 +399,6 @@ export class HudWiring {
       this.model.interact(now);
       const next = page.page + (cellId === HUD_CMD_NEXT_ID ? 1 : -1);
       if (next >= 0 && next < page.pageCount) this.showCommands(page.group, next);
-      return;
-    }
-    if (cellId === HUD_CMD_TYPE_ID) {
-      if (!actions.isTextEntryAvailable()) {
-        this.model.interact(now);
-        return;
-      }
-      this.deps.logger.info('hud: Type a command -> system keyboard');
-      this.model.startFlow(now);
-      actions.openTextEntry('command');
       return;
     }
     const slot = commandRowSlotOfCell(cellId);

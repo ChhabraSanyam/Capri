@@ -9,16 +9,7 @@
  *
  * Everything here follows the "Confirmed surface" in docs/hermes-integration.md (sections A to H).
  */
-import type {
-  AgentChatRequest,
-  AgentTaskRequest,
-  ApprovalDecision,
-  ApprovalOutcome,
-  BackendError,
-  ResponseContract,
-  Result,
-  TaskEvent,
-} from '../types.js';
+import type { AgentAskRequest, ApprovalDecision, ApprovalOutcome, BackendError, Result, TaskEvent } from '../types.js';
 
 /** What a request carries to authenticate. The key never leaves the adapter and its transport. */
 export interface HermesAuth {
@@ -28,7 +19,9 @@ export interface HermesAuth {
 
 /**
  * One HTTP call, relative to the guarded Hermes base URL. Only the CORS-allowed request headers
- * exist: `Authorization` (when `auth`), `Content-Type` (when `body`), and `Idempotency-Key`.
+ * exist: `Authorization` (when `auth`), `Content-Type` (when `body`), and `Idempotency-Key`. The
+ * Hermes session id travels in the body of `POST /v1/runs` (`session_id`): `/v1/runs` does not read
+ * the `X-Hermes-Session-Id` header (docs/hermes-integration.md, "Sessions on the runs endpoint").
  */
 export interface HermesRequest {
   readonly method: 'GET' | 'POST';
@@ -64,13 +57,11 @@ export interface WireTaskEvent {
 }
 
 export interface HermesWire {
-  /** `POST /v1/chat/completions` with Capri's system prompt and the user message plus context. */
-  chatRequest(req: AgentChatRequest): HermesRequest;
-  /** `choices[0].message.content` through `validateContract`, only on HTTP 200 and `finish_reason` `stop`. */
-  fromChatResponse(reply: HermesReply): Result<ResponseContract>;
-
-  /** `POST /v1/runs` with `input` and `instructions`. */
-  runRequest(req: AgentTaskRequest, idempotencyKey: string): HermesRequest;
+  /**
+   * `POST /v1/runs` with `input` (only the new user message), `instructions` (Capri's persona
+   * override, every request), and `session_id`. The one request for every Ask Hermes text.
+   */
+  runRequest(req: AgentAskRequest, sessionId: string, idempotencyKey: string): HermesRequest;
   /** HTTP 202 `{run_id, status}` to the run id. */
   fromRunStarted(reply: HermesReply): Result<{ runId: string }>;
 
@@ -103,8 +94,9 @@ export interface HermesWire {
 /**
  * Opens one event-stream connection and yields its frames until the server closes it. Comment
  * lines (`: keepalive`) are consumed, not yielded. It ends quietly when `signal` aborts, and throws
- * `HermesTransportError` on an HTTP error, a network or CORS failure, or an idle timeout. Resuming
- * is the caller's job.
+ * `HermesTransportError` on an HTTP error or a network or CORS failure. There is no idle timeout: a
+ * stream that stays silent stays open until the server closes it or `signal` aborts. Resuming is the
+ * caller's job.
  */
 export interface TaskEventSource {
   open(url: string, auth: HermesAuth, signal: AbortSignal): AsyncIterable<SseFrame>;

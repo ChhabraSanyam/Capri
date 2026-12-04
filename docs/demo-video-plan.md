@@ -1,6 +1,6 @@
 # Demo video plan
 
-The plan for the submission video (Requirements 31.2, 31.4, 33.60, 33.61). The video must be shorter than 3:00. The standard cut runs about 2:15, and the hard ceiling for the exported file is 2:55.
+The plan for the submission video (Requirements 31.2, 31.4, 33.60, 33.61, 34.66). The video must be shorter than 3:00. The standard cut runs about 2:15, and the hard ceiling for the exported file is 2:55.
 
 It shows Mock Mode running from the hosted link `https://project-capri.sanyamchhabra.in`, hands-only interaction, the signature moment (point, speak, hacking effect, real result), the wrist menu with its Commands list, and Capri moving around the room. Hermes appears only in the optional Live Mode shot. Every action, phrase, and on-screen label comes from [`docs/demo-path.md`](demo-path.md), which is written from the current code. The wrist menu, Commands, and spatial beats of that path have not been run on the headset yet, so the test take checks them. Read that file's pre-flight checklist and "Known limits" before recording.
 
@@ -8,9 +8,9 @@ A few terms:
 
 - **AR session**: the immersive mode that **Enter AR** starts. The headset shows the real room through its cameras (passthrough), and Capri and the bulbs are drawn into it.
 - **Mock Mode**: the default. Three virtual bulbs stand in for a smart home. There is no agent in Mock Mode. It needs no setup.
-- **Live Mode**: optional. Capri controls the user's own Home Assistant lights and sends questions and tasks to the user's own Hermes agent.
-- **Hermes**: an AI agent that answers questions and runs longer tasks in the background. Capri hands it a task, shows its steps on the **Task_Panel**, and tells you when it finishes.
-- **Wrist button and menu**: turning the left palm toward your face shows a small glowing dot on the left wrist. Poking it with the right index finger opens the **Capri menu** in front of you, with the tiles **Status**, **Lights**, **Commands**, **Ask Hermes**, **Give Hermes a task**, and **Close**.
+- **Live Mode**: optional. Capri controls the user's own Home Assistant lights and, through Ask Hermes, sends typed questions to the user's own Hermes agent.
+- **Hermes**: an AI agent that answers questions and runs longer jobs in the background. It is reached only through **Ask Hermes**. Capri shows a plain answer in her speech bubble, and shows steps and approvals on the **Task_Panel** only when Hermes uses them.
+- **Wrist button and menu**: turning the left palm toward your face shows a small glowing dot on the left wrist. Poking it with the right index finger opens the **Capri menu** in front of you, with the tiles **Status**, **Lights**, **Commands**, **Ask Hermes**, and **Close**.
 - **Pinch**: thumb tip to index fingertip. **Point**: index finger straight, other fingers curled.
 
 ## Script rules (from the verified path)
@@ -20,8 +20,8 @@ These come from task 27.7 and override older wording in `tasks.md`.
 - **All three mock bulbs start off.** The signature moment is **"turn that on"**. Never open with a "turn off" command.
 - **Spoken word order is "turn that on" / "turn that off".** Both word orders are recognised by voice (task 32.3). The joined order "turn on that" / "turn off that" is the fallback for a misfired take.
 - **Capri says one recorded greeting while she waves on arrival**, once per AR session, picked at random from the voice library's greeting set. It waits for a tracked hand (keep a hand in view after tapping **Enter AR**) and is skipped if none shows within 10 s. It does not replay after the Meta menu, so a retake of the arrival needs a fresh **Enter AR**. Do not script a hello exchange: the user says nothing back.
-- **Removed from the app:** the floating mic orb, the "Teach me your lights" orb, Quick actions, the hand keyboard, and the scripted Mock Mode evening routine. The old routine shot (shot 8) is replaced by the spatial moves, and a wrist menu shot is added.
-- **Mock Mode has no Hermes.** Chat phrases ("hello", "tell me a joke"), task phrases, and the Hermes tiles all get the line that Hermes isn't connected. Keep them out of the Mock Mode shots.
+- **Removed from the app:** the floating mic orb, the "Teach me your lights" orb, Quick actions, the hand keyboard, the Commands Type button, and the scripted Mock Mode evening routine. The old routine shot (shot 8) is replaced by the spatial moves, and a wrist menu shot is added.
+- **Mock Mode has no Hermes.** "ask hermes" and the **Ask Hermes** tile get the line that Hermes isn't connected. Keep them out of the Mock Mode shots. ("hello" is fine anywhere: Capri greets you back herself and waves.)
 - **Keep the left palm down while talking.** While the left palm faces you, the wrist dot shows and the left pinch does not talk. A left pinch with the palm facing you can open the Quest system menu, which pauses Capri and spoils the take.
 - **Lines with a bulb name or a result are speech bubbles with chirps, not spoken audio**, because Quest Browser has no speech synthesis. Examples: "Lit up the desk lamp.", the toggle tease. Caption every one of them.
 - **Capri picks some lines at random.** Lines marked "for example" below may differ in your take. Caption the line that actually appears.
@@ -51,7 +51,7 @@ Caption styles used below:
 ### Shot 2. 0:18 to 0:30. Title and the hosted link
 
 - **Take source:** main take, the 2D page before **Enter AR**.
-- **On screen:** Quest Browser with `project-capri.sanyamchhabra.in` in the address bar, the **Mock Mode** badge, **Microphone: allowed.**, and **Voice model ready.** The hand taps **Enter AR**.
+- **On screen:** Quest Browser with `project-capri.sanyamchhabra.in` in the address bar (record from the start of the page load so the loading screen with its progress bar shows for a moment), the entry page with the **Mock Mode** badge, **Microphone: allowed.**, and **Voice model ready.** The hand taps **Enter AR**.
 - **Action:** look straight ahead and tap **Enter AR**.
 - **Spoken:** none.
 - **Capri:** not yet visible.
@@ -107,10 +107,10 @@ Caption styles used below:
 - **Take source:** main take, the 1:20 to 1:45 beat.
 - **On screen:** Capri glides to the scanned desk and sits on it, then glides back to her spot near you and turns her head and eyes to you.
 - **Action:** hold the left pinch, say the first phrase, let go. When she is seated, say the second, then the third.
-- **Spoken:** "sit on the desk", then "come here", then "look at me"
+- **Spoken:** "sit on the table", then "come here", then "look at me"
 - **Capri:** no spoken reply to these commands. The movement is the response.
 - **Captions:** SPEECH the phrases. LOWER THIRD: "She knows your furniture." Then: "She keeps to your room and gives you space."
-- **Requires:** a desk or table in the Quest Space Setup scan. Without one, use "go away" then "come here" (she backs off to about 2.5 m and returns) and change the first lower third to "She moves around your room."
+- **Requires:** a desk or table in the Quest Space Setup scan (a desk counts as a table). Without one, use "go away" then "come here" (she backs off to about 2.5 m and returns) and change the first lower third to "She moves around your room."
 - **Trim:** shorten each glide to about 3 s.
 
 ### Shot 9 (optional). 2:00 to 2:25. Live Mode: a real lamp and real Hermes
@@ -118,14 +118,14 @@ Caption styles used below:
 This is the only shot with Hermes. Include it **only if the full beat has been verified on the headset with the user's own Home Assistant and Hermes**. If it is not verified, drop it: the closing card starts at 2:00 and the video ends at 2:15.
 
 - **Take source:** a separate Live Mode take, set up off camera, plus phone B-roll of the real lamp.
-- **Setup (off camera):** on the 2D page, open **Connect your own home (optional)**, fill in the Home Assistant and Hermes fields, turn on Live Mode, **Save**, **Test connections**. Teach Capri the real lamp before recording (menu, **Lights**, **Teach a light**). Switch the real lamp on. Never film the settings form, the URLs with tokens, or the keys.
-- **On screen:** no virtual bulbs. The marker sits on the real lamp. If the menu is shown, **Status** reads **Live Mode** and **Home Assistant: Connected**, and the Hermes tiles read **Ask Hermes** and **Give Hermes a task**.
+- **Setup (off camera):** on the 2D page, open **Connect your own home (optional)**, fill in the Home Assistant and Hermes fields, **Save** (this switches to Live Mode by itself), **Test connections**. Teach Capri the real lamp before recording (menu, **Lights**, **Teach a light**). Switch the real lamp on. Never film the settings form, the URLs with tokens, or the keys.
+- **On screen:** no virtual bulbs. The marker sits on the real lamp. If the menu is shown, **Status** reads **Live Mode** and **Home Assistant: Connected**, and the **Ask Hermes** tile reads **Ask Hermes** (not **Set up Hermes on the 2D page**).
 - **Action:** point at the real lamp, hold the left pinch, say the first phrase, let go. Then say the second phrase.
-- **Spoken:** "turn that off", then a Hermes task phrase confirmed on the headset in Live Mode (for example "research it and tell me when done"). Speaking the task avoids the system keyboard, which pauses Capri while it is up.
-- **Capri:** the hacking effect, then the real lamp switches off and Capri reacts to the result Home Assistant reports. For the Hermes task, the Task_Panel opens on the right with qualitative progress from the real agent (step labels, no percentages), and Capri announces the result.
-- **Captions:** SPEECH both phrases. CAPRI the lines that appear. LOWER THIRD: "Live Mode: my real lamp, through Home Assistant." Then: "My real Hermes agent."
+- **Spoken:** "turn that off", then "ask hermes", then a short question typed on the Quest system keyboard (for example "what's the weather like today?"). The keyboard pauses Capri while it is up, so keep the typing short and cut it in the edit.
+- **Capri:** the hacking effect, then the real lamp switches off and Capri reacts to the result Home Assistant reports. For the Hermes question, three pulsing dots show above Capri while she waits, then the answer appears in her speech bubble. The Task_Panel opens only if Hermes uses steps or asks for an approval.
+- **Captions:** SPEECH both phrases. CAPRI the lines that appear. LOWER THIRD: "Live Mode: my real lamp, through Home Assistant." Then: "Ask Hermes: my own agent."
 - **Cut:** split screen or a 2 s cut to the phone B-roll of the physical lamp switching off. This is the proof that the result is real.
-- **Trim:** real Hermes runs can take much longer than 10 s. Show the start and the completion, label the gap "sped up", and drop the task from this shot if it does not complete inside one take.
+- **Trim:** a Hermes reply has no timeout and can take much longer than 10 s. Show the start and the answer, label the gap "sped up", and drop the question from this shot if it does not complete inside one take.
 
 ### Shot 10. 2:00 to 2:15 (2:25 to 2:40 with shot 9). Closing card
 
@@ -253,7 +253,7 @@ The following could not be confirmed from Meta's current documentation or on the
 - **The wrist dot next to Quest's own palm gesture.** Capri's wrist dot shows when the left palm faces you, the same pose Quest uses for its system menu pinch. Capri reads only a right-finger poke on the dot, never a pinch. Whether Quest shows its own palm icon over the dot, or opens its menu during the poke, has not been checked on the headset.
 - **Casting audio and scrcpy on Quest 3.** Whether casting to `oculus.com/casting` carries headset audio, and whether current scrcpy forwards Quest audio or passthrough, were not verified.
 - **The MQDH recording shortcut on a Mac.** Meta documents Ctrl+Shift+R. The Mac shortcut was not checked.
-- **The Live Mode shot.** The real lamp and real Hermes beat, and the Live Mode Task_Panel progress labels, have not been verified on the headset for this video. Shot 9 stays optional until they are.
+- **The Live Mode shot.** The real lamp and real Hermes beat, and the Ask Hermes round trip, have not been verified on the headset for this video. Shot 9 stays optional until they are.
 
 ## Sources
 

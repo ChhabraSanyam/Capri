@@ -3,7 +3,7 @@
  * `{ x, y, z }` metres, no Three.js. `planDevAction` turns a button into the ability call it stands
  * for, so the mapping is testable without a headset.
  *
- * - `come_here`, `sit_table`, `perch_table`, and `go_away` are navigation requests that
+ * - `come_here`, `sit_table`, `sit_couch`, and `go_away` are navigation requests that
  *   `AvatarController.execute` plans (it also handles a missing Surface, Requirement 11.7).
  * - `look_me` sends her head and eyes back to the user (Requirement 11.4).
  * - `point_floor` points at the floor in front of the user (Requirement 11.5): 1.0 m ahead of the
@@ -18,7 +18,7 @@ import type { Vec3 } from '../geometry.js';
 export const DEV_ACTION_IDS = [
   'come_here',
   'sit_table',
-  'perch_table',
+  'sit_couch',
   'look_me',
   'point_floor',
   'go_away',
@@ -30,7 +30,7 @@ export type DevActionId = (typeof DEV_ACTION_IDS)[number];
 export const DEV_ACTION_LABELS: Readonly<Record<DevActionId, string>> = {
   come_here: 'Come here',
   sit_table: 'Sit on table',
-  perch_table: 'Perch on table',
+  sit_couch: 'Sit on couch',
   look_me: 'Look at me',
   point_floor: 'Point at floor',
   go_away: 'Go away',
@@ -69,8 +69,8 @@ export function planDevAction(id: DevActionId, head: HeadPose, surfaces: readonl
       return { kind: 'navigate', request: { type: 'come_here' } };
     case 'sit_table':
       return { kind: 'navigate', request: { type: 'sit_on', surface: 'table' } };
-    case 'perch_table':
-      return { kind: 'navigate', request: { type: 'perch', surface: 'table' } };
+    case 'sit_couch':
+      return { kind: 'navigate', request: { type: 'sit_on', surface: 'couch' } };
     case 'go_away':
       return { kind: 'navigate', request: { type: 'go_away' } };
     case 'look_me':

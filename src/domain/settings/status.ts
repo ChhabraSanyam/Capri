@@ -65,14 +65,25 @@ export interface EntryModeBanner {
 }
 
 export function describeEntryMode(state: ModeState): EntryModeBanner {
+  const missing = state.missing.length === 0 ? '' : ` Missing: ${state.missing.join(', ')}.`;
   if (state.mode === 'live') {
     // Saved settings, not a proven connection: "Test connections" reports whether it answers.
-    return { title: 'Live Mode', detail: 'Capri is set up to use your own Home Assistant. Test connections checks that it answers.' };
+    const parts = [
+      state.home === 'live' ? 'your Home Assistant lights' : 'the virtual bulbs',
+      state.agent === 'live' ? 'Hermes' : '',
+    ].filter((part) => part !== '');
+    return {
+      title: 'Live Mode',
+      detail: `Capri uses ${parts.join(' and ')}. Test connections checks that they answer.${missing}`,
+    };
   }
   const base =
     'Three virtual bulbs appear in your room. Nothing is sent to Home Assistant or any other server. No setup needed.';
   if (state.missing.length > 0) {
-    return { title: 'Mock Mode', detail: `${base} Live Mode needs these settings first: ${state.missing.join(', ')}.` };
+    return {
+      title: 'Mock Mode',
+      detail: `${base} Live Mode starts when a Home Assistant or Hermes set is complete.${missing}`,
+    };
   }
   return { title: 'Mock Mode', detail: base };
 }

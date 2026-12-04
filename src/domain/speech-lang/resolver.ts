@@ -14,8 +14,8 @@ import type { DeviceCommand } from '../../backends/types.js';
 import { SPEECH_COMMANDS } from '../../config/constants.js';
 import type { NavigationRequest } from '../actions/abilities.js';
 import type { DeviceRecord } from '../devices/registry.js';
-import type { AvatarTargetRef, DeviceRef, DeviceNameLookup, Intent } from './intent-parser.js';
-import { COLOR_RGB, VERB_BRIGHTNESS_PCT, type HermesPromptMode, type TaskKind } from './phrases.js';
+import type { DeviceRef, DeviceNameLookup, Intent } from './intent-parser.js';
+import { COLOR_RGB, VERB_BRIGHTNESS_PCT, type HermesPromptMode } from './phrases.js';
 
 /** The registry slice the resolver reads: spoken-name lookup and lookup by id. */
 export interface DeviceDirectory extends DeviceNameLookup {
@@ -30,7 +30,10 @@ export interface ResolveContext {
   readonly selected?: string;
 }
 
-/** Where `look_at` and `point_at` aim: a registered device or a named place. */
+/**
+ * Where `look_at` and `point_at` aim: a registered device or a named place. The spoken command
+ * "point at that" gives a device; a place comes only from a Hermes action (task 34.4).
+ */
 export type AvatarTarget =
   | { readonly kind: 'device'; readonly device: DeviceRecord }
   | { readonly kind: 'place'; readonly name: string };
@@ -47,8 +50,8 @@ export type ResolvedCommand =
   | { readonly kind: 'remember_place'; readonly name: string }
   | { readonly kind: 'set_timer'; readonly minutes: number }
   | { readonly kind: 'confirm_pointed'; readonly device: DeviceRecord }
-  | { readonly kind: 'chat'; readonly phrase: string }
-  | { readonly kind: 'task'; readonly taskKind: TaskKind; readonly text: string };
+  /** "hi", "hello": a greeting line and a wave, nothing else (task 34.6). Never goes to Hermes. */
+  | { readonly kind: 'greeting' };
 
 export type ClarifyReason = 'no_pointed' | 'ambiguous';
 
@@ -121,11 +124,10 @@ function lightCommand(intent: Extract<Intent, { type: 'device' }>): DeviceComman
 }
 
 function resolveAvatarTarget(
-  target: AvatarTargetRef,
+  target: DeviceRef,
   intent: Intent,
   ctx: ResolveContext,
 ): { readonly target: AvatarTarget } | { readonly result: ResolvedAction } {
-  if (target.kind === 'place') return { target: { kind: 'place', name: target.name } };
   const found = lookup(target, intent, ctx);
   return found.kind === 'found' ? { target: { kind: 'device', device: found.device } } : { result: found.result };
 }
@@ -137,10 +139,8 @@ export function resolve(intent: Intent, ctx: ResolveContext): ResolvedAction {
       return { type: 'repeat' };
     case 'unknown':
       return { type: 'unsupported', reason: 'unrecognised', text: intent.text };
-    case 'chat':
-      return resolved({ kind: 'chat', phrase: intent.phrase });
-    case 'task':
-      return resolved({ kind: 'task', taskKind: intent.kind, text: intent.text });
+    case 'greeting':
+      return resolved({ kind: 'greeting' });
     case 'hermes_prompt':
       return resolved({ kind: 'hermes_prompt', mode: intent.mode });
     case 'confirm_pointed': {
@@ -167,12 +167,9 @@ export function resolve(intent: Intent, ctx: ResolveContext): ResolvedAction {
           return resolved({ kind: 'look_user' });
         case 'sit_on':
           return resolved({ kind: 'navigate', request: { type: 'sit_on', surface: intent.surface } });
-        case 'perch_on':
-          return resolved({ kind: 'navigate', request: { type: 'perch', surface: intent.surface } });
-        case 'look_at':
         case 'point_at': {
           const aim = resolveAvatarTarget(intent.target, intent, ctx);
-          return 'result' in aim ? aim.result : resolved({ kind: intent.ability, target: aim.target });
+          return 'result' in aim ? aim.result : resolved({ kind: 'point_at', target: aim.target });
         }
         case 'remember_place':
           return resolved({ kind: 'remember_place', name: intent.name });

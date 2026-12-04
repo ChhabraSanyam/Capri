@@ -1,6 +1,6 @@
 /**
- * Variant picker (task 13.14, Requirement 16.12). Picks uniformly from a category's variants,
- * excluding the variant picked last time in that category, with the injected `Rng`. A category with
+ * Variant picker (task 13.14, Requirement 16.12). Picks uniformly from a situation's variants,
+ * excluding the variant picked last time in that situation (Requirement 34.12), with the injected `Rng`. A situation with
  * one variant always returns it.
  */
 import type { Rng } from '../../app/rng.js';
@@ -27,20 +27,20 @@ export function pickVariant<T extends Variant>(
   return pool[index];
 }
 
-/** Remembers the last pick per category, so no category repeats a variant back to back. */
+/** Remembers the last pick per key (a Situation_Tag), so no situation repeats a variant back to back. */
 export class VariantPicker {
-  private readonly lastIdByCategory = new Map<string, string>();
+  private readonly lastIdByKey = new Map<string, string>();
 
   constructor(private readonly rng: Rng) {}
 
-  pick<T extends Variant>(category: string, variants: readonly T[]): T | undefined {
-    const picked = pickVariant(variants, this.lastIdByCategory.get(category), this.rng);
-    if (picked !== undefined) this.lastIdByCategory.set(category, picked.id);
+  pick<T extends Variant>(key: string, variants: readonly T[]): T | undefined {
+    const picked = pickVariant(variants, this.lastIdByKey.get(key), this.rng);
+    if (picked !== undefined) this.lastIdByKey.set(key, picked.id);
     return picked;
   }
 
   /** Forget every previous pick. */
   reset(): void {
-    this.lastIdByCategory.clear();
+    this.lastIdByKey.clear();
   }
 }

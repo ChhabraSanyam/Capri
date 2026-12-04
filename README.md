@@ -7,7 +7,7 @@ A spatial AI companion for Meta Quest 3 and 3S. Capri is an embodied avatar who 
 ## Quick start
 
 1. Put the controllers down so hand tracking takes over.
-2. The 2D page shows a loading bar while the app, avatar, and voice library arrive, then offers **Enter AR**. Tap **Enable microphone** first if you want voice (optional; the menu works without it). The first visit downloads about 40 MB of speech model; later visits load it from the headset's cache.
+2. A full-page loading screen with a progress bar covers the page while the app, her avatar, and her voice lines arrive, then fades out. **Enter AR** is ready as soon as those three are in. Tap **Enable microphone** if you want voice (optional; the menu works without it). The speech model (about 40 MB on the first visit, cached afterwards) loads in the background and does not hold up Enter AR; until it is ready, only the menu works.
 3. Tap **Enter AR**. Capri appears about 1.25 m ahead, waves, and greets you.
 4. Point your right index finger at the bulb on your left. Hold a pinch with your left hand, say **"turn that on"**, and let go. She flicks her hand, the hacking effect streams to the bulb, and the light changes when the pulse lands.
 5. Turn your left palm toward your face and poke the glowing button on your wrist. The menu opens with **Status, Lights, Commands, Ask Hermes, and Close**. Poke **Commands** to see every phrase she understands; poke a row to run it.
@@ -17,13 +17,13 @@ A spatial AI companion for Meta Quest 3 and 3S. Capri is an embodied avatar who 
 
 - **Presence in your room.** A VRM avatar on the detected floor, or floating when there is none. She breathes, blinks, follows your head with her eyes. She holds her spot when you approach, steps aside only inside a 0.5 m comfort radius, re-homes only after 3 s out of view, and every destination stays inside the detected walls. Every 8–18 s she stretches, fidgets, or glances at a bulb or your furniture; ignore her for a minute and she says so.
 - **Pointing selection.** A ring follows the light you point at, and Capri looks at it. A right pinch confirms a light for 8 seconds. Gaze breaks ties when two markers are close.
-- **Push-to-talk voice.** Hold a left pinch; a small bubble above Capri shows she is listening, then your words. The mic closes the instant your hand leaves view. Offline recognition with a restricted grammar — no audio leaves the headset. Commands: turn on/off (both word orders), dim, brighten, 12 colours, named lights, "come here", "go away", "sit on the table", "sit on the couch", "look at me", "point at that", "remember this as <name>", "set a timer for 1–60 minutes", "ask hermes", and greetings ("hi Capri", "hello", "hey capri"), which she answers herself with a wave — greetings never reach Hermes.
-- **Situational voice lines.** Every recorded line is tagged to the situation that triggers it — greeting, idle, ignored, light ack, light success/failure, toggle tease, Hermes thinking/done/failed, timer — so she never says a lamp quip as a hello. 5–10 variants per situation, generated at development time with Piper. Dynamic text (like naming the light you toggled) is shown as a speech bubble with a chirp, because Quest Browser has no speech synthesis.
+- **Push-to-talk voice.** Hold a left pinch; a small bubble above Capri shows she is listening, then your words. An untracked hand never counts as pinching, and if the hand drops out of view mid-pinch the mic closes and the unfinished words are discarded. Offline recognition with a restricted grammar — no audio leaves the headset. Commands: turn on/off ("turn that on" or "turn on that"), named lights, dim, brighten, set to one of 12 colours, "that one" to pick a light; "hello"/"hi"/"hey capri" (she answers herself with a wave), "come here", "go away", "sit on the table" (a desk counts as a table; say "table", because the recogniser only listens for that word), "sit on the couch", "look at me", "point at that", "remember this as window/door/bed/tv/kitchen", "set a timer for 1–60 minutes", and "ask hermes". Sitting and coming back work as many times as you like.
+- **Situational voice lines.** Every recorded line is tagged to the situation that triggers it — greeting, ignored, light ack, light success/failure, toggle tease, Hermes thinking/done/failed, timer, generic error, repeat — so she never says a lamp quip as a hello. 88 lines, 7–9 variants per situation, each request picks only from its own situation. Generated at development time with Piper. Dynamic text (like naming the light you toggled) is shown as a speech bubble with a chirp, because Quest Browser has no speech synthesis.
 - **Hacking effect.** Hand flick, cyan/magenta beams, hexagon glyphs, sparks, and a pulse on the target for every light command. The command is sent when the pulse lands; the result line reflects the real outcome. Capped particle budget, at most 5 draw calls, and a quality governor that halves emission if frame time runs long.
 - **Wrist menu, clear view.** After Enter AR you see only Capri, the lights, and her bubbles. Turn your left palm toward you and a small button appears on that wrist; poke it with your right index finger to open or close the menu. It sits in front of you, not head-locked, and auto-hides after 30 s untouched.
 - **Commands tile.** Generated from the same phrase table as the speech grammar, so it can never drift. Lights and Capri tabs; rows without a parameter run on a poke.
-- **Hermes Agent** Ask Hermes (tile or spoken "ask hermes") opens the Quest system keyboard. Your message goes to your Hermes as a run, and Hermes decides whether to answer directly, use tools, or ask for an approval (Approve/Deny on the task panel; one pinch approves one operation). Every message in a visit continues the same conversation; a page refresh starts fresh. No reply timeout — slow is not failed — and a dropped connection re-tests itself in the background and reconnects without a reload. A subtle three-dot indicator above Capri shows she is waiting, cancellable from the tile.
-- **Live Mode (optional).** Enter your Home Assistant (and optionally Hermes) credentials on the 2D page and Capri switches to your real lights automatically. Teach her a lamp with a visible pointer: a ray from your fingertip and a ring show where the marker will land, and a pinch places it there. Each position is saved with a WebXR anchor and restored on the next visit (anchors restore to within about 10 cm; a "Re-teach lights" action stays available).
+- **Hermes Agent (optional).** Ask Hermes (tile or spoken "ask hermes") opens the Quest system keyboard, and your message goes to your Hermes as a run, which decides whether to answer directly, use tools, or ask for an approval (Approve/Deny on the task panel; one pinch approves one operation). A plain answer appears as Capri's speech bubble (cut at about 280 characters); the task panel opens only for steps or an approval. Every message in a visit (one page load or AR launch) continues the same conversation; a page refresh starts fresh. There is no reply timeout (only a 15 s limit on connecting), so slow is not failed, and a Hermes that goes away is re-tested in the background and reconnects without a reload. A small three-dot indicator above Capri shows she is waiting, and the tile reads Cancel meanwhile. Without a connection the tile reads "Set up Hermes on the 2D page".
+- **Live Mode (optional).** Enter your Home Assistant (and optionally Hermes) credentials on the 2D page and Capri switches to your real lights automatically; **Forget credentials** returns to Mock Mode. Teach her a lamp with a visible pointer: a ray from your fingertip and a ring show where the marker will land, and a pinch places it there. Each position is saved with a WebXR anchor and restored on the next visit (anchors restore to within about 10 cm; a "Re-teach lights" action stays available).
 - **Stable room tracking.** The session asks for a boundaryless (`unbounded`) reference space with a `local-floor` fallback. After a tracking reset, the bulbs and Capri re-place in front of you, and lights without an anchor are flagged for re-teaching.
 - **Pause and resume.** The Quest system menu pauses animation, timers, effects, the microphone, and audio; resume announces timers that ran out. A pinch held through a resume never triggers push-to-talk.
 
@@ -33,7 +33,7 @@ Capri is a static site: no Capri server, no proxy, no bridge. The headset's brow
 
 Speech recognition runs on the headset with Vosk and a restricted grammar rebuilt in single-digit milliseconds whenever a device is added or renamed. Hermes receives only a short context note — the pointed light's name and your registered lights with their on/off states; no coordinates, no room mesh. Hermes is asked to reply in a fixed structure (`speech`, `emotion`, `animation`, at most one `action`); Capri validates the reply before doing anything with it, and an action runs only if its target exists in the room. She never claims a result she has not received, and the agent's chain of thought is never read, shown, or logged.
 
-Two tiers of intelligence: everything deterministic runs on the headset, offline (Tier 1). Free-form questions go to your Hermes when connected (Tier 2); when it is absent or down, Capri says so in character and the on-device tier answers.
+Two tiers of intelligence: everything you say as a command runs on the headset, offline (Tier 1). Only what you type through Ask Hermes goes to your Hermes (Tier 2). Free speech outside the grammar is never sent to Hermes; she asks you to say it again. With Hermes absent or down, Capri says so in character.
 
 ## Your credentials
 
@@ -58,7 +58,7 @@ Credentials are stored **only on this device**, in the browser's storage for thi
 ### Configure it on the headset
 
 1. On the 2D page, open **Connect your own home (optional)**.
-2. Paste your **Home Assistant URL** and **long-lived token**; optionally your **Hermes URL** and **Hermes key**. Saving switches Capri to Live Mode automatically.
+2. Paste your **Home Assistant URL** and **long-lived token**; optionally your **Hermes URL** and **Hermes key**. Tap **Save**: a complete set switches Capri to Live Mode automatically and the mode badge updates at once. A half-filled pair stays in Mock Mode and names what is missing.
 3. Tap **Test connections**. Each integration gets one result line, with the exact origin to allow if CORS blocks it.
 4. Tap **Enter AR**. The bulbs are gone; your real lights are listed for teaching.
 5. **Forget credentials** returns Capri to Mock Mode at any time.
@@ -84,7 +84,7 @@ Credentials are stored **only on this device**, in the browser's storage for thi
 3. Set `API_SERVER_CORS_ORIGINS=https://project-capri.sanyamchhabra.in` (exact, no trailing slash) and restart.
 4. **Warning:** the API key unlocks the agent's full toolset, including terminal commands on the machine it runs on. Only store it on a headset you control.
 
-In Capri, Hermes is reached one way: **Ask Hermes** (tile or the spoken "ask hermes"). It opens the Quest system keyboard; your message runs on Hermes, which may answer, use tools, or raise an approval. Approvals appear on the task panel with Approve/Deny; one pinch approves one operation. Conversation context carries across messages for the whole visit and resets on reload.
+In Capri, Hermes is reached one way: **Ask Hermes** (tile or the spoken "ask hermes"). It opens the Quest system keyboard; your message runs on Hermes (`POST /v1/runs`), which may answer, use tools, or raise an approval. Approvals appear on the task panel with Approve/Deny; one pinch approves one operation. Capri sends a random session id with every run, kept in memory only, so context carries across messages until the page reloads or you re-enter AR. A reply is never timed out. If Hermes is down, the 2D page and the headset re-test it on their own (when you start AR, before a send, and every 30 s while it is failed), so restarting it needs no page reload.
 
 ### Same-origin option (serve from Home Assistant)
 
@@ -102,10 +102,10 @@ You can serve the built app from HA's `/config/www` (it then loads at `/local/ca
 Safe preflight check (no token needed):
 
 ```sh
-curl -sS -i -X OPTIONS https://your-hermes-host/v1/chat/completions \
+curl -sS -i -X OPTIONS https://your-hermes-host/v1/runs \
   -H "Origin: https://project-capri.sanyamchhabra.in" \
   -H "Access-Control-Request-Method: POST" \
-  -H "Access-Control-Request-Headers: authorization,content-type"
+  -H "Access-Control-Request-Headers: authorization,content-type,idempotency-key"
 ```
 
 It must return 200 with `access-control-allow-origin: https://project-capri.sanyamchhabra.in`.
@@ -144,18 +144,19 @@ Commands:
 | `npm run lint`         | Domain purity lint                                                  |
 | `npm run voice`        | Regenerate the voice library (Piper; see `docs/voice-engine.md`)    |
 | `npm run build`        | Production build                                                    |
-| `npm run check`        | Lint plus 22 smoke checks on the build                              |
+| `npm run check`        | Lint plus 21 smoke checks on the build                              |
 | `npm run build:vercel` | Full deploy build (typecheck, tests, model, lexicon, build, checks) |
 
 ## Deployment
 
-Vercel, from the Git integration (or the CLI). Set the project's Node version to 22.x, add the domain, and point the DNS CNAME at the target Vercel shows (DNS only, no proxy). The build runs the 22 smoke checks last; if any fails, the previous production deployment stays live. Details: [`docs/hosting.md`](docs/hosting.md).
+Vercel, from the Git integration (or the CLI). Set the project's Node version to 22.x, add the domain, and point the DNS CNAME at the target Vercel shows (DNS only, no proxy). The build runs the 21 smoke checks last; if any fails, the previous production deployment stays live. Details: [`docs/hosting.md`](docs/hosting.md).
 
 ## Known limitations
 
-- Restricted voice grammar; free speech outside it is not understood. Both "turn that off" and "turn off that" work; results arrive about 2.5 s after you stop talking.
+- Restricted voice grammar; free speech outside it is not understood and is never sent to Hermes. Both "turn that off" and "turn off that" work; results arrive about 2.5 s after you stop talking.
 - Lines outside the voice library, including every Hermes reply, are a bubble with chirps.
-- Mock Mode has no agent; every bulb starts off.
+- Mock Mode has no agent ("ask hermes" gets the not-connected line); every bulb starts off.
+- Hermes replies are not spoken: plain answers show as a speech bubble of about 280 characters, and a slow reply is waited for, not timed out. A Hermes session lasts one page load or AR launch.
 - Quest frame time is not measured; the target is 72 fps.
 - The right hand always points and the left wrist holds the button; there is no swap setting.
 - Restored anchors land within about 10 cm.
@@ -172,7 +173,7 @@ Vercel, from the Git integration (or the CLI). Set the project's Node version to
 | [`docs/project-plan.md`](docs/project-plan.md)                 | Step order, cut-line, project structure, IWSDK API check                                                                    |
 | [`docs/spike-report.md`](docs/spike-report.md)                 | Milestone 0 headset results and the capability flags they set, plus the boundaryless session and system keyboard follow-ups |
 | [`docs/hosting.md`](docs/hosting.md)                           | Vercel build, deploy, domain, and smoke checks                                                                              |
-| [`docs/hermes-integration.md`](docs/hermes-integration.md)     | The confirmed Hermes API surface, with sources                                                                              |
+| [`docs/hermes-integration.md`](docs/hermes-integration.md)     | The confirmed Hermes API surface, the single run path, sessions, timeouts, and reconnect, with sources                      |
 | [`docs/voice-engine.md`](docs/voice-engine.md)                 | Piper setup, the situation-tagged manifest, loudness normalisation                                                          |
 | [`docs/performance-note.md`](docs/performance-note.md)         | Scene cost, emulator measurements, and the headset readings table                                                           |
 | [`docs/comfort-check.md`](docs/comfort-check.md)               | Comfort and accessibility checks                                                                                            |

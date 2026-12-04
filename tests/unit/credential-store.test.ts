@@ -116,7 +116,7 @@ describe('CredentialStore', () => {
 
   it('saves to localStorage when Remember is on, registers secrets, and loads them in a new store', () => {
     const { local, session, store, secrets } = setup();
-    const result = store.save({ credentials: FULL, liveRequested: true, remember: true });
+    const result = store.save({ credentials: FULL, remember: true });
     expect(result).toEqual({ persisted: true, refused: [] });
     expect(secrets.registered).toEqual([FULL.ha_token, FULL.hermes_key]);
     expect(store.mode.value.mode).toBe('live');
@@ -131,22 +131,21 @@ describe('CredentialStore', () => {
 
   it('uses sessionStorage only when Remember is off and removes the localStorage copy', () => {
     const { local, session, store } = setup();
-    store.save({ credentials: FULL, liveRequested: true, remember: true });
-    store.save({ credentials: FULL, liveRequested: true, remember: false });
+    store.save({ credentials: FULL, remember: true });
+    store.save({ credentials: FULL, remember: false });
     expect(local.getItem(CREDENTIALS_STORAGE_KEY)).toBeNull();
     expect(parseStoredCredentials(session.getItem(CREDENTIALS_STORAGE_KEY))).toEqual(FULL);
     expect(local.getItem(SETTINGS_STORAGE_KEY)).not.toContain(FULL.ha_token);
 
-    // A new tab has a fresh sessionStorage: Live is still requested, so the missing settings are named.
+    // A new tab has a fresh sessionStorage: no credentials are left, so the mode is Mock with nothing missing.
     const newTab = setup(local, createMemoryStorage());
-    expect(newTab.store.mode.value).toEqual({ mode: 'mock', home: 'mock', agent: 'mock', missing: ['ha_url', 'ha_token'] });
+    expect(newTab.store.mode.value).toEqual({ mode: 'mock', home: 'mock', agent: 'mock', missing: [] });
   });
 
   it('normalises pasted values and refuses a URL that carries a user name or password', () => {
     const { local, store } = setup();
     const result = store.save({
       credentials: { ...FULL, ha_url: 'http://me:hunter22@ha.example', ha_token: `  ${FULL.ha_token}\r\n` },
-      liveRequested: true,
       remember: true,
     });
     expect(result.refused.map((e) => [e.setting, e.reason])).toEqual([['ha_url', 'credentials']]);
@@ -160,7 +159,7 @@ describe('CredentialStore', () => {
   it('forget() removes credentials from both storages, clears secrets, turns Live off, and lands in Mock', () => {
     const local = createMemoryStorage({ [DEVICES_STORAGE_KEY]: '{"version":1,"devices":[]}' });
     const { session, store, secrets } = setup(local);
-    store.save({ credentials: FULL, liveRequested: true, remember: true });
+    store.save({ credentials: FULL, remember: true });
     session.setItem(CREDENTIALS_STORAGE_KEY, serializeCredentials(FULL));
     const modes: string[] = [];
     store.mode.subscribe((m) => modes.push(m.mode));
@@ -184,15 +183,44 @@ describe('CredentialStore', () => {
   it('never throws when storage is blocked and keeps values for this page session', () => {
     const { store } = setup(throwingStorage(), throwingStorage());
     expect(store.mode.value.mode).toBe('mock');
-    expect(store.save({ credentials: FULL, liveRequested: true, remember: true }).persisted).toBe(false);
+    expect(store.save({ credentials: FULL, remember: true }).persisted).toBe(false);
     expect(store.mode.value.mode).toBe('live');
     expect(store.forget()).toEqual({ removed: false });
     expect(store.mode.value.mode).toBe('mock');
   });
 
+  it('derives Live Mode from the saved credentials with no switch (Property 56)', () => {
+    const { local, store } = setup();
+    const seen: string[] = [];
+    store.mode.subscribe((m) => seen.push(m.mode));
+    const prefsOf = () => parseLivePreferences(local.getItem(SETTINGS_STORAGE_KEY)).liveRequested;
+    // A partial save stays Mock and names the missing credential.
+    store.save({ credentials: { ha_url: 'https://ha.example' }, remember: true });
+    expect(store.mode.value).toMatchObject({ mode: 'mock', missing: ['ha_token'] });
+    expect(prefsOf()).toBe(false);
+    // Completing a Hermes set alone switches to Live Mode and writes the flag.
+    store.save({ credentials: { hermes_url: FULL.hermes_url, hermes_key: FULL.hermes_key }, remember: true });
+    expect(store.mode.value).toEqual({ mode: 'live', home: 'mock', agent: 'live', missing: [] });
+    expect(prefsOf()).toBe(true);
+    // Forget returns to Mock Mode and clears the flag, and the subscriber saw both changes.
+    store.forget();
+    expect(store.mode.value.mode).toBe('mock');
+    expect(prefsOf()).toBe(false);
+    expect(seen).toEqual(['mock', 'live', 'mock']);
+  });
+  it('ignores a stored liveRequested flag that disagrees with the credentials', () => {
+    const { local, session, store } = setup();
+    store.save({ credentials: FULL, remember: true });
+    local.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, liveRequested: false, remember: true }));
+    expect(setup(local, session).store.mode.value.mode).toBe('live');
+    local.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, liveRequested: true, remember: true }));
+    store.forget();
+    local.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, liveRequested: true, remember: true }));
+    expect(setup(local, session).store.mode.value.mode).toBe('mock');
+  });
   it('registers with the app secret registry by default, so output is scrubbed until forget()', () => {
     const store = new CredentialStore({ local: createMemoryStorage(), session: createMemoryStorage() });
-    store.save({ credentials: FULL, liveRequested: true, remember: true });
+    store.save({ credentials: FULL, remember: true });
     expect(redactOutput(`failed with ${FULL.ha_token}`)).not.toContain(FULL.ha_token);
     store.forget();
     expect(store.snapshot().credentials.ha_token).toBe('');

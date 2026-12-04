@@ -63,15 +63,15 @@ describe('manifestFromVoiceIndex', () => {
   it('turns index lines into manifest lines with their claims', () => {
     const index = parseVoiceIndex({
       lines: [
-        { id: 'confirm_01', category: 'confirm', claims: 'ack', text: 'On it.' },
-        { id: 'quip_01', category: 'quip', text: 'Too easy.' },
-        { id: 'quip_02', category: 'quip', text: '' },
+        { id: 'light_ack_01', situation: 'light_ack', claims: 'ack', text: 'On it.' },
+        { id: 'light_success_01', situation: 'light_success', text: 'Too easy.' },
+        { id: 'light_success_02', situation: 'light_success', text: '' },
       ],
     });
     const manifest = manifestFromVoiceIndex(index);
-    expect(manifest.categories.confirm).toEqual([{ id: 'confirm_01', claims: 'ack', text: 'On it.' }]);
-    expect(manifest.categories.quip).toEqual([{ id: 'quip_01', claims: 'done', text: 'Too easy.' }]);
-    expect(manifest.categories.error).toEqual([]);
+    expect(manifest.situations.light_ack).toEqual([{ id: 'light_ack_01', claims: 'ack', text: 'On it.' }]);
+    expect(manifest.situations.light_success).toEqual([{ id: 'light_success_01', claims: 'done', text: 'Too easy.' }]);
+    expect(manifest.situations.light_fail).toEqual([]);
   });
 });
 
@@ -275,6 +275,8 @@ function loopRig(options: { startFailure?: SpeechFailureReason } = {}) {
       f.time = time;
       f.dt = 1 / 60;
       f.inSession = inSession;
+      // The talking hand is in view: an untracked hand has no pinch and ends push-to-talk (task 34.1).
+      f.hands.left.tracked = true;
       f.hands.left.pinching = leftPinching;
       return f;
     },
@@ -328,13 +330,20 @@ describe('VoiceLoop', () => {
     expect(rig.loop.grammar).toEqual(last(rig.grammars));
   });
 
-  it('answers typed free-form chat with no agent with the in-character not-connected line', async () => {
+  it('answers typed text that is not a command with the "say that again" line, never a Hermes line (task 34.6)', async () => {
     const rig = loopRig();
     await rig.loop.submitText('what is the capital of france', 'keyboard');
     expect(rig.said).toHaveLength(1);
     expect(rig.said[0]?.claims).toBe('neutral');
-    expect(rig.said[0]?.text).toMatch(/hermes/i);
-    expect(rig.said[0]?.text).toMatch(/setup page/i);
+    expect(rig.said[0]?.librarySituation).toBe('repeat');
+    expect(rig.said[0]?.text).not.toMatch(/hermes|setup page/i);
+  });
+  it('answers a greeting with a greeting line and a wave, with no agent', async () => {
+    const rig = loopRig();
+    await rig.loop.submitText('hello', 'speech');
+    expect(rig.said).toHaveLength(1);
+    expect(rig.said[0]?.gesture).toBe('wave');
+    expect(rig.said[0]?.text).not.toMatch(/hermes|setup page/i);
   });
 
   it('dispatches navigation, timers and places', async () => {
@@ -348,24 +357,25 @@ describe('VoiceLoop', () => {
     expect(rig.places.names()).toEqual(['shelf spot']);
     rig.clock.advance(5 * 60_000);
     rig.loop.updateOrchestrator();
-    expect(last(rig.said)?.text).toMatch(/5 minutes/);
+    // The expiry plays a library `timer` line (it holds no minutes), so the text only needs to say the timer is up.
+    expect(last(rig.said)?.text).toMatch(/timer|time's up/i);
+    expect(last(rig.said)?.librarySituation).toBe('timer');
   });
 
   it('runs a tapped Commands row through the same path, with its words as the transcript (task 33.9)', async () => {
     const rig = loopRig();
-    await rig.loop.runCommand('perch on the table');
+    await rig.loop.runCommand('sit on the table');
     await rig.loop.runCommand('look at me');
-    expect(rig.moves).toEqual(['perch', 'look_user']);
-    expect(rig.ui.finals).toEqual(['perch on the table', 'look at me']);
+    expect(rig.moves).toEqual(['sit_on', 'look_user']);
+    expect(rig.ui.finals).toEqual(['sit on the table', 'look at me']);
     expect(rig.loop.lastProcessed?.intent).toEqual({ type: 'avatar', ability: 'look_at_me' });
   });
 
-  it('says the not-connected line for "ask hermes", Ask Hermes, and a typed task without Hermes (task 33.9)', async () => {
+  it('says the not-connected line for "ask hermes" and Ask Hermes without Hermes (tasks 33.9, 34.6)', async () => {
     const rig = loopRig();
     await rig.loop.submitText('ask hermes', 'speech');
     await rig.loop.askHermes('what is the weather');
-    await rig.loop.startHermesTask('clean up my notes');
-    expect(rig.said).toHaveLength(3);
+    expect(rig.said).toHaveLength(2);
     for (const line of rig.said) expect(line.text).toMatch(/hermes/i);
   });
 

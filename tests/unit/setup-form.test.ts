@@ -42,17 +42,17 @@ describe('validateSetupForm', () => {
 
 describe('describeMissing', () => {
   it('is empty when nothing is missing', () => {
-    expect(describeMissing(resolveMode({}, false))).toBe('');
+    expect(describeMissing(resolveMode({}))).toBe('');
   });
 
   it('names missing Home Assistant settings by label and key', () => {
-    const line = describeMissing(resolveMode({ ha_url: 'https://ha.example' }, true));
+    const line = describeMissing(resolveMode({ ha_url: 'https://ha.example' }));
     expect(line).toContain('Home Assistant token (ha_token)');
     expect(line).toContain('Mock Mode');
   });
 
   it('names a half-entered Hermes pair in Live Mode', () => {
-    const line = describeMissing(resolveMode({ ha_url: 'https://ha.example', ha_token: 't', hermes_url: 'https://h.example' }, true));
+    const line = describeMissing(resolveMode({ ha_url: 'https://ha.example', ha_token: 't', hermes_url: 'https://h.example' }));
     expect(line).toContain('Hermes key (hermes_key)');
   });
 });

@@ -1,5 +1,6 @@
 /**
- * The live Hermes agent backend (task 21.10, Requirements 19.7, 19.11, 20.2, 24.6, 29.7).
+ * The live Hermes agent backend (tasks 21.10, 34.5, Requirements 19.7, 19.11, 20.2, 24.6, 29.7, 34.35
+ * to 34.53).
  *
  * Built only from docs/hermes-integration.md "Confirmed surface". The wire format is `HermesWire`
  * (`hermes-wire.ts`) and the transport is `SseSource` (`fetch` streaming). This class adds:
@@ -8,36 +9,45 @@
  *   URL is built with `endpointPath`, so the key goes only to the configured `https://` origin. An
  *   unusable URL or key makes every call return a `bad_config` or `refused_scheme` error that names
  *   the setting and never its value. The connection state is then `failed` or `not_configured`.
- * - Connection state: `connecting` until `testConnection` or a call settles it; `connected` after a
- *   success; `failed` after an auth, network/CORS, not-found, or config failure. `TierRouter` sends
- *   chat only while `connected`, so the app runs `testConnection()` once after constructing this.
- * - Tasks: `POST /v1/runs` with an `Idempotency-Key`, then the event stream. A dropped stream is
- *   reopened with `?last_seq=` (bounded retries, doubling delay). If it cannot be reopened, the run
- *   status is polled (bounded). Frames at or below the last seen `seq` are skipped, so a resume
- *   never repeats an event. `cancel()` sends `POST /v1/runs/{id}/stop` and ends the stream with a
- *   `failed` event, as `TaskHandle` promises.
+ * - Connection state: `connecting` until `testConnection` settles it; `connected` after a success;
+ *   `failed` after a failed test (authentication, network or CORS, not found, or a config failure).
+ *   Only `testConnection` moves it. A slow reply, a long run, a dropped stream, or a failed run never
+ *   does (Requirement 34.49). A call that fails in a way that looks like a lost connection (the run
+ *   cannot be started, the key is refused mid-run) starts a test, and the test decides. The
+ *   `HermesConnectionMonitor` (app layer) tests again at session start, before a send while failed,
+ *   and every 30 s while failed.
+ * - One session per page load or AR launch: the adapter holds a session id made with
+ *   `crypto.randomUUID`, in memory only. `startSession()` makes a new one. It is sent as `session_id`
+ *   in the body of every `POST /v1/runs`, and the server then loads that session's history, so each
+ *   request carries only the new user message (docs/hermes-integration.md, "Sessions on the runs
+ *   endpoint").
+ * - Ask: `POST /v1/runs` with an `Idempotency-Key`, then the event stream. There is no timeout on a
+ *   run: only a connect timeout on opening a request. A dropped stream is reopened with `?last_seq=`
+ *   for as long as the run lives (doubling delay up to a cap). After a few failed reopenings, each
+ *   retry also reads `GET /v1/runs/{id}`, which ends the run when it finished meanwhile or when
+ *   Hermes no longer knows it. Frames at or below the last seen `seq` are skipped, so a resume never
+ *   repeats an event. `cancel()` sends `POST /v1/runs/{id}/stop` and ends the stream with a `failed`
+ *   event, as `TaskHandle` promises.
  * - Approvals: `respondToApproval` posts `once` or `deny` with the request id. 409 means it was
  *   already answered; either way the stream gets `approval_resolved` so the panel hides its buttons.
  * - Every text that leaves the adapter (step, description, summary, reason) is scrubbed of the key,
  *   as defense in depth on top of Hermes' own redaction.
  */
 import { createStore } from '../observable.js';
-import { TIER2 } from '../../config/constants.js';
+import { HERMES_CONNECT_TIMEOUT_MS, TIER2 } from '../../config/constants.js';
 import { guardEndpointUrl, type GuardedEndpoint } from '../../domain/settings/url-guard.js';
 import type { Credentials } from '../../domain/settings/credentials.js';
 import { isRedactableSecret, redactSecrets } from '../../domain/settings/redact.js';
 import {
   err,
   ok,
+  type AgentAskRequest,
   type AgentBackend,
-  type AgentChatRequest,
-  type AgentTaskRequest,
   type ApprovalDecision,
   type ApprovalOutcome,
   type BackendError,
   type ConnectionState,
   type Observable,
-  type ResponseContract,
   type Result,
   type TaskEvent,
   type TaskHandle,
@@ -61,25 +71,20 @@ import {
 import { HERMES_WIRE } from './hermes-wire.js';
 import { SseSource } from './sse-source.js';
 
-/** Timing knobs. Defaults come from `TIER2`; tests shrink them. */
+/** Timing knobs. Defaults come from `HERMES_CONNECT_TIMEOUT_MS` and `TIER2`; tests shrink them. */
 export interface HermesTiming {
-  readonly chatTimeoutMs: number;
-  readonly requestTimeoutMs: number;
+  /** The only timeout: opening a request. Never applied to a reply or to a stream that is open. */
+  readonly connectTimeoutMs: number;
   readonly streamResumeMaxAttempts: number;
   readonly streamResumeBaseDelayMs: number;
   readonly streamResumeMaxDelayMs: number;
-  readonly pollIntervalMs: number;
-  readonly pollMaxAttempts: number;
 }
 
 export const DEFAULT_HERMES_TIMING: HermesTiming = {
-  chatTimeoutMs: TIER2.chatTimeoutMs,
-  requestTimeoutMs: TIER2.requestTimeoutMs,
+  connectTimeoutMs: HERMES_CONNECT_TIMEOUT_MS,
   streamResumeMaxAttempts: TIER2.streamResumeMaxAttempts,
   streamResumeBaseDelayMs: TIER2.streamResumeBaseDelayMs,
   streamResumeMaxDelayMs: TIER2.streamResumeMaxDelayMs,
-  pollIntervalMs: TIER2.pollIntervalMs,
-  pollMaxAttempts: TIER2.pollMaxAttempts,
 };
 
 /** The two Live Mode settings this backend needs, as the credential store holds them. */
@@ -98,6 +103,8 @@ export interface LiveHermesOptions {
   readonly timing?: Partial<HermesTiming>;
   /** Makes the `Idempotency-Key` for each run. Defaults to `crypto.randomUUID`. */
   readonly newIdempotencyKey?: () => string;
+  /** Makes a Hermes session id. Defaults to `crypto.randomUUID`. Called once per `startSession`. */
+  readonly newSessionId?: () => string;
 }
 
 const SILENT_LOG: HermesLog = { info: () => undefined, warn: () => undefined };
@@ -114,12 +121,12 @@ const KEY_UNSENDABLE: BackendError = Object.freeze({
 });
 const NO_FETCH: BackendError = Object.freeze({ kind: 'network_or_cors', message: HERMES_ERRORS.network });
 
-/** Kinds that mean Hermes cannot be used as configured, so the chip should show it. */
+/** Kinds that look like a lost connection: a connection test settles whether it really is. */
 const CONNECTION_FAILURES = new Set<BackendError['kind']>(['auth', 'network_or_cors', 'not_found', 'bad_config', 'refused_scheme']);
 /** Stream failures that no resume can fix. */
 const FATAL_STREAM = new Set<BackendError['kind']>(['auth', 'not_found', 'bad_config', 'refused_scheme']);
 
-function defaultIdempotencyKey(): string {
+function randomId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (typeof c?.randomUUID === 'function') return c.randomUUID();
   return `capri-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
@@ -205,19 +212,30 @@ export class LiveHermesAdapter implements AgentBackend {
   private readonly source: TaskEventSource;
   private readonly timing: HermesTiming;
   private readonly newIdempotencyKey: () => string;
+  private readonly newSessionId: () => string;
   private readonly configured: Result<Configured>;
   private readonly key: string;
+  /** The Hermes session of this page load or AR launch. In memory only: never stored, shown, or logged. */
+  private sessionId: string;
 
   constructor(options: LiveHermesOptions) {
     this.wire = options.wire ?? HERMES_WIRE;
     this.timing = { ...DEFAULT_HERMES_TIMING, ...options.timing };
-    this.newIdempotencyKey = options.newIdempotencyKey ?? defaultIdempotencyKey;
+    this.newIdempotencyKey = options.newIdempotencyKey ?? randomId;
+    this.newSessionId = options.newSessionId ?? randomId;
+    this.sessionId = this.newSessionId();
     const log = options.log ?? SILENT_LOG;
     const fetchImpl: FetchLike | undefined =
       options.fetch ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
     this.key = typeof options.credentials.hermes_key === 'string' ? options.credentials.hermes_key.trim() : '';
     // Without `fetch`, `configured` fails below and the source is never opened.
-    this.source = options.source ?? new SseSource({ fetch: fetchImpl ?? (() => Promise.reject(new TypeError())), log });
+    this.source =
+      options.source ??
+      new SseSource({
+        fetch: fetchImpl ?? (() => Promise.reject(new TypeError())),
+        log,
+        connectTimeoutMs: this.timing.connectTimeoutMs,
+      });
     this.configured = this.configure(options.credentials.hermes_url, fetchImpl, log);
     if (!this.configured.ok) {
       const { hermes_url: url, hermes_key: key } = options.credentials;
@@ -235,38 +253,39 @@ export class LiveHermesAdapter implements AgentBackend {
     return this.configured.ok ? this.configured.value.http.endpoint.baseUrl : undefined;
   }
 
-  /** `GET /health` without the key, then `GET /v1/capabilities` with it. Updates `connection`. */
+  /** A new conversation: later runs carry a new session id (Requirements 34.42, 34.45). */
+  startSession(): void {
+    this.sessionId = this.newSessionId();
+  }
+
+  /**
+   * `GET /health` without the key, then `GET /v1/capabilities` with it. Updates `connection`: the
+   * result decides `connected` or `failed`. The state is not moved while the test runs, so a retest
+   * of a failed connection does not flicker the chip.
+   */
   async testConnection(): Promise<Result<{ detail: string }>> {
     if (!this.configured.ok) return this.configured;
     const { http } = this.configured.value;
-    this.state.set('connecting');
-    const health = await this.call(http, this.wire.healthRequest(), this.timing.requestTimeoutMs);
+    const health = await this.call(http, this.wire.healthRequest());
     const healthy = health.ok ? this.wire.fromHealth(health.value) : health;
-    if (!healthy.ok) return this.settle(healthy, true);
-    const caps = await this.call(http, this.wire.capabilitiesRequest(), this.timing.requestTimeoutMs);
+    if (!healthy.ok) return this.settle(healthy);
+    const caps = await this.call(http, this.wire.capabilitiesRequest());
     const capable = caps.ok ? this.wire.fromCapabilities(caps.value) : caps;
-    if (!capable.ok) return this.settle(capable, true);
+    if (!capable.ok) return this.settle(capable);
     const version = healthy.value.version;
-    return this.settle(ok({ detail: version === undefined ? 'Hermes is connected.' : `Hermes ${version} is connected.` }), true);
+    return this.settle(ok({ detail: version === undefined ? 'Hermes is connected.' : `Hermes ${version} is connected.` }));
   }
 
-  async chat(req: AgentChatRequest, signal?: AbortSignal): Promise<Result<ResponseContract>> {
-    if (!this.configured.ok) return this.configured;
-    const reply = await this.call(this.configured.value.http, this.wire.chatRequest(req), this.timing.chatTimeoutMs, signal);
-    if (!reply.ok) return this.settle(reply, false);
-    const contract = this.wire.fromChatResponse(reply.value);
-    // An unreadable or unfinished reply is a failed call, not a broken connection.
-    if (!contract.ok && contract.error.kind === 'invalid_response') return contract;
-    return this.settle(contract, false);
-  }
-
-  async startTask(req: AgentTaskRequest): Promise<Result<TaskHandle>> {
+  async ask(req: AgentAskRequest): Promise<Result<TaskHandle>> {
     if (!this.configured.ok) return this.configured;
     const { http } = this.configured.value;
-    const reply = await this.call(http, this.wire.runRequest(req, this.newIdempotencyKey()), this.timing.requestTimeoutMs);
+    const reply = await this.call(http, this.wire.runRequest(req, this.sessionId, this.newIdempotencyKey()));
     const started = reply.ok ? this.wire.fromRunStarted(reply.value) : reply;
-    if (!started.ok) return this.settle(started, false);
-    this.state.set('connected');
+    if (!started.ok) {
+      // A run that cannot start may mean the connection is gone. The test decides, not this call.
+      if (CONNECTION_FAILURES.has(started.error.kind)) void this.testConnection();
+      return started;
+    }
 
     const run: Run = {
       runId: started.value.runId,
@@ -299,15 +318,14 @@ export class LiveHermesAdapter implements AgentBackend {
     return ok({ http: { endpoint, auth: { bearerKey: this.key }, fetch: fetchImpl, log } });
   }
 
-  private call(http: HermesHttp, req: HermesRequest, timeoutMs: number, signal?: AbortSignal) {
-    return sendHermesRequest(http, req, timeoutMs, signal);
+  /** One short request, with only the connect timeout. Never used for the event stream or a reply. */
+  private call(http: HermesHttp, req: HermesRequest, signal?: AbortSignal) {
+    return sendHermesRequest(http, req, this.timing.connectTimeoutMs, signal);
   }
 
-  /** Update the connection state from a result, and return it unchanged. */
-  private settle<T>(result: Result<T>, isTest: boolean): Result<T> {
-    if (result.ok) this.state.set('connected');
-    // A failed test always shows; otherwise only failures that mean "unusable as configured".
-    else if (isTest || CONNECTION_FAILURES.has(result.error.kind)) this.state.set('failed');
+  /** Apply a connection test result to the state, and return it unchanged. */
+  private settle<T>(result: Result<T>): Result<T> {
+    this.state.set(result.ok ? 'connected' : 'failed');
     return result;
   }
 
@@ -366,7 +384,11 @@ export class LiveHermesAdapter implements AgentBackend {
     return advanced ? 'advanced' : 'skipped';
   }
 
-  /** Stream, resume, then poll. Never throws; always ends the run. */
+  /**
+   * Stream and resume until the run ends. Never throws; always ends the run. There is no limit on the
+   * number of reopenings and no timeout: a run lives until Hermes finishes it, Hermes no longer knows
+   * it, the key is refused, or the user cancels.
+   */
   private async pump(http: HermesHttp, run: Run): Promise<void> {
     const signal = run.controller.signal;
     let failures = 0;
@@ -379,8 +401,8 @@ export class LiveHermesAdapter implements AgentBackend {
             const mapped = this.wire.fromTaskEvent(frame);
             const applied = mapped === null ? 'skipped' : this.apply(run, mapped);
             if (applied === 'terminal') return;
-            // Only real progress resets the retry budget, so a server that drops right after a
-            // repeated or ignorable frame cannot keep the loop going forever.
+            // Only real progress resets the backoff, so a server that drops right after a repeated
+            // or ignorable frame keeps backing off.
             if (applied === 'advanced') failures = 0;
           }
         } catch (cause) {
@@ -388,52 +410,52 @@ export class LiveHermesAdapter implements AgentBackend {
           if (error !== undefined && FATAL_STREAM.has(error.kind)) fatal = error;
         }
         if (run.finished || signal.aborted) return;
-        if (fatal !== undefined) {
-          this.settle(err(fatal), false);
-          this.finish(run, { type: 'failed', reason: fatal.message });
-          return;
-        }
+        if (fatal !== undefined) return this.failFatal(run, fatal);
         // The stream ended or dropped before a terminal event: reopen after `lastSeq`.
         failures += 1;
-        if (failures > this.timing.streamResumeMaxAttempts) break;
-        const delay = Math.min(
-          this.timing.streamResumeMaxDelayMs,
-          this.timing.streamResumeBaseDelayMs * 2 ** (failures - 1),
-        );
-        await pause(delay, signal);
+        await pause(this.backoffMs(failures), signal);
+        if (run.finished || signal.aborted) return;
+        // Past a few failures the event buffer may be gone, so each retry also reads the status.
+        if (failures > this.timing.streamResumeMaxAttempts && (await this.pollOnce(http, run)) === 'ended') return;
       }
-      if (!run.finished && !signal.aborted) await this.poll(http, run);
     } catch {
-      // Defensive: a bug here must not leave the Task_Panel waiting forever.
+      // Defensive: a bug here must not leave the run waiting forever.
     } finally {
       this.finish(run, { type: 'failed', reason: HERMES_ERRORS.streamLost });
     }
   }
 
-  /** The fallback when the stream cannot be reopened: `GET /v1/runs/{id}`, bounded. */
-  private async poll(http: HermesHttp, run: Run): Promise<void> {
+  /** The wait before reopening after `failures` failures in a row: doubling, up to the cap. */
+  private backoffMs(failures: number): number {
+    const doublings = Math.min(Math.max(failures - 1, 0), 20);
+    return Math.min(this.timing.streamResumeMaxDelayMs, this.timing.streamResumeBaseDelayMs * 2 ** doublings);
+  }
+
+  /** End the run for a failure no retry can fix, and let a connection test judge a refused key. */
+  private failFatal(run: Run, error: BackendError): void {
+    if (CONNECTION_FAILURES.has(error.kind)) void this.testConnection();
+    this.finish(run, { type: 'failed', reason: error.message });
+  }
+
+  /** `GET /v1/runs/{id}` once: `ended` when the run is over, else `open`. */
+  private async pollOnce(http: HermesHttp, run: Run): Promise<'ended' | 'open'> {
     const signal = run.controller.signal;
-    for (let attempt = 0; attempt < this.timing.pollMaxAttempts; attempt += 1) {
-      if (run.finished || signal.aborted) return;
-      const reply = await this.call(http, this.wire.statusRequest(run.runId), this.timing.requestTimeoutMs, signal);
-      if (run.finished || signal.aborted) return;
-      const status = reply.ok ? this.wire.fromRunStatus(reply.value) : reply;
-      if (status.ok) {
-        if (this.apply(run, status.value) === 'terminal') return;
-      } else if (FATAL_STREAM.has(status.error.kind)) {
-        this.settle(status, false);
-        this.finish(run, { type: 'failed', reason: status.error.message });
-        return;
-      }
-      await pause(this.timing.pollIntervalMs, signal);
+    const reply = await this.call(http, this.wire.statusRequest(run.runId), signal);
+    if (run.finished || signal.aborted) return 'ended';
+    const status = reply.ok ? this.wire.fromRunStatus(reply.value) : reply;
+    if (status.ok) return this.apply(run, status.value) === 'terminal' ? 'ended' : 'open';
+    if (FATAL_STREAM.has(status.error.kind)) {
+      this.failFatal(run, status.error);
+      return 'ended';
     }
+    return 'open';
   }
 
   private cancel(http: HermesHttp, run: Run): void {
     if (run.finished) return;
     this.finish(run, { type: 'failed', reason: 'The task was cancelled.' });
-    // Tell Hermes to stop. Its own timeout, because the run's signal is already aborted.
-    void this.call(http, this.wire.stopRequest(run.runId), this.timing.requestTimeoutMs).then((reply) => {
+    // Tell Hermes to stop. A fresh request: the run's signal is already aborted.
+    void this.call(http, this.wire.stopRequest(run.runId)).then((reply) => {
       const stopped = reply.ok ? this.wire.fromStopResponse(reply.value) : reply;
       if (!stopped.ok) http.log.warn(`hermes: stop was not confirmed (${stopped.error.kind})`);
     });
@@ -453,7 +475,7 @@ export class LiveHermesAdapter implements AgentBackend {
     }
     // The run is over, so there is nothing left to answer.
     if (run.finished) return ok('already_resolved');
-    const reply = await this.call(http, this.wire.approvalRequest(run.runId, requestId, decision), this.timing.requestTimeoutMs);
+    const reply = await this.call(http, this.wire.approvalRequest(run.runId, requestId, decision));
     const outcome = reply.ok ? this.wire.fromApprovalResponse(reply.value) : reply;
     // Answered now or before: the buttons go either way. Hermes' own `approval.responded` follows.
     if (outcome.ok) this.emit(run, { type: 'approval_resolved', requestId });

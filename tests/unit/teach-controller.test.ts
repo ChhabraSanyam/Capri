@@ -99,10 +99,12 @@ function setup(panel?: PanelRect) {
   });
   const frame = createFrameContext();
   frame.head.position.set([0, 1.6, 0.3]);
+  // A pinch counts after 2 consecutive tracked frames (task 34.1), so a pinched tick feeds 2 frames.
   const tick = (right: boolean, left = false): void => {
     pose(frame, 'right', TIP, right);
     pose(frame, 'left', LEFT_TIP, left);
     controller.update(frame);
+    if (right || left) controller.update(frame);
   };
   return { flow, registry, controller, frame, tick, activeLog, captures, preview, pointer };
 }
@@ -186,6 +188,8 @@ describe('TeachController', () => {
     pose(t.frame, 'right', TIP, true);
     setJoint(t.frame.hands.right.joints, CORE_JOINT.indexProximal, { x: TIP.x, y: TIP.y + 0.05, z: TIP.z });
     t.controller.update(t.frame);
+    t.frame.time += 1 / 72;
+    t.controller.update(t.frame); // the second tracked pinched frame starts the pinch (task 34.1)
     expect(t.flow.state).toMatchObject({ kind: 'pickEntity', source: 'surface' });
     const stored = (t.flow.state as { position: Vec3 }).position;
     expect(stored).toEqual(aimed);
@@ -218,6 +222,7 @@ describe('TeachController', () => {
     pose(t.frame, 'right', { x: 0.2, y: 1, z: -0.3 }, true);
     setJoint(t.frame.hands.right.joints, CORE_JOINT.indexProximal, { x: 0.2, y: 0.95, z: -0.3 });
     t.controller.update(t.frame);
+    t.controller.update(t.frame); // the second tracked pinched frame starts the pinch (task 34.1)
     expect(t.flow.state.kind).toBe('captured');
     expect(t.preview.visible).toBe(true);
 
