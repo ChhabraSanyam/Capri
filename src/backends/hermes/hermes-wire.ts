@@ -6,7 +6,10 @@
  * - Ask (section E): `POST /v1/runs` `{input, instructions, session_id}` gives 202 `{run_id, status}`.
  *   It is the only request for Ask Hermes text: there is no chat-completions request. Events arrive
  *   as SSE frames whose JSON `event` field names them. Unknown names are ignored. A plain question
- *   produces only `message.delta` frames and one `run.completed` whose `output` is the answer.
+ *   produces only `message.delta` frames and one `run.completed` whose `output` is the answer. The
+ *   `message.delta` and `message.interim` text is kept as a fallback reply (see `WireTaskEvent`).
+ *   Hermes 0.21.4 as released (tag v2026.9.21) serves the stream once: no `seq`, no replay, and a
+ *   404 on any later `GET /v1/runs/{id}/events`. The reply is then only in `GET /v1/runs/{id}`.
  * - Approval: `POST /v1/runs/{id}/approval` `{choice: "once" | "deny", request_id}`. 409 means the
  *   approval was already answered or timed out.
  * - Stop: `POST /v1/runs/{id}/stop`. Only success or failure is used; the body is not read.
@@ -22,7 +25,7 @@ import { buildAskInput, buildAskInstructions } from '../../domain/contract/agent
 import { TASK_LABEL_MAX_CHARS, TASK_TEXT_MAX_CHARS } from '../../domain/contract/task-model.js';
 import { err, ok, type ApprovalDecision, type Result, type TaskEvent } from '../types.js';
 import type { HermesReply, HermesRequest, HermesWire, SseFrame, WireTaskEvent } from './hermes-adapter.js';
-import { httpStatusError, unreadable } from './hermes-http.js';
+import { httpStatusError, runRequestError, unreadable } from './hermes-http.js';
 
 /** Run ids look like `run_<32 hex>`. Anything outside this set is refused before it enters a path. */
 const RUN_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -41,6 +44,17 @@ export const TASK_TEXT = {
   cancelled: 'The task was cancelled.',
   interrupted: 'Hermes was interrupted before the task finished.',
 } as const;
+
+/** Event and status names are short identifiers. Anything else is never logged. */
+const EVENT_NAME = /^[a-z][a-z0-9_.-]{0,39}$/;
+
+/** What one Hermes event maps to: the task event, whether it ends the run, and the reply text it carries. */
+export interface MappedHermesEvent {
+  readonly event?: TaskEvent;
+  readonly terminal: boolean;
+  readonly delta?: string;
+  readonly interim?: string;
+}
 
 const TERMINAL_EVENTS = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted']);
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
@@ -83,7 +97,7 @@ function approvalChoices(raw: unknown): ApprovalDecision[] {
 }
 
 /** Map one Hermes event object (from a stream frame or a run record) onto a task event. */
-export function mapHermesEvent(obj: Record<string, unknown>): { event?: TaskEvent; terminal: boolean } {
+export function mapHermesEvent(obj: Record<string, unknown>): MappedHermesEvent {
   const name = typeof obj['event'] === 'string' ? obj['event'] : '';
   switch (name) {
     case 'tool.started':
@@ -94,8 +108,21 @@ export function mapHermesEvent(obj: Record<string, unknown>): { event?: TaskEven
         event: step(`${toolName(obj['tool'])} ${obj['error'] === true ? 'failed' : 'done'}`),
         terminal: false,
       };
-    case 'message.interim':
-      return { event: step(oneLine(obj['text'], TASK_LABEL_MAX_CHARS)), terminal: false };
+    case 'message.delta':
+      // Not shown as it arrives: the final text is `run.completed.output`. Kept as the reply for a
+      // run whose `output` is empty or whose terminal event never reached Capri.
+      return typeof obj['delta'] === 'string' && obj['delta'] !== ''
+        ? { terminal: false, delta: obj['delta'].slice(0, TIER2.maxReplyScanChars) }
+        : { terminal: false };
+    case 'message.interim': {
+      const text = typeof obj['text'] === 'string' ? obj['text'].slice(0, TIER2.maxReplyScanChars) : '';
+      const shown = step(oneLine(obj['text'], TASK_LABEL_MAX_CHARS));
+      return {
+        ...(shown === undefined ? {} : { event: shown }),
+        terminal: false,
+        ...(text.trim() === '' ? {} : { interim: text }),
+      };
+    }
     case 'approval.request': {
       // `command` is a raw command line and is never shown; `description` is the plain-words text.
       const requestId = typeof obj['request_id'] === 'string' ? oneLine(obj['request_id'], 128) : '';
@@ -139,8 +166,8 @@ export function mapHermesEvent(obj: Record<string, unknown>): { event?: TaskEven
     const goal = oneLine(obj['goal'], TASK_LABEL_MAX_CHARS - 'Helper: '.length);
     return { event: goal === '' ? undefined : step(`Helper: ${goal}`), terminal: false };
   }
-  // `message.delta`, `reasoning.available` (chain of thought), `replay.truncated`, and every
-  // unknown name are ignored. The reasoning text is never read.
+  // `reasoning.available` (chain of thought), `replay.truncated`, and every unknown name are
+  // ignored. The reasoning text is never read.
   return { terminal: TERMINAL_EVENTS.has(name) };
 }
 
@@ -151,11 +178,18 @@ function seqOf(obj: Record<string, unknown>, frameId: string | undefined): numbe
   return undefined;
 }
 
-function withEvent(seq: number | undefined, mapped: { event?: TaskEvent; terminal: boolean }): WireTaskEvent {
+function nameOf(value: unknown): { name?: string } {
+  return typeof value === 'string' && EVENT_NAME.test(value) ? { name: value } : {};
+}
+
+function withEvent(seq: number | undefined, mapped: MappedHermesEvent, name: unknown): WireTaskEvent {
   return {
     ...(seq === undefined ? {} : { seq }),
     ...(mapped.event === undefined ? {} : { event: mapped.event }),
     terminal: mapped.terminal,
+    ...nameOf(name),
+    ...(mapped.delta === undefined ? {} : { delta: mapped.delta }),
+    ...(mapped.interim === undefined ? {} : { interim: mapped.interim }),
   };
 }
 
@@ -192,7 +226,7 @@ export const HERMES_WIRE: HermesWire = {
       return null;
     }
     if (!isObject(parsed)) return null;
-    return withEvent(seqOf(parsed, frame.id), mapHermesEvent(parsed));
+    return withEvent(seqOf(parsed, frame.id), mapHermesEvent(parsed), parsed['event']);
   },
 
   statusRequest(runId): HermesRequest {
@@ -200,18 +234,18 @@ export const HERMES_WIRE: HermesWire = {
   },
 
   fromRunStatus(reply) {
-    if (reply.status !== 200) return err(httpStatusError(reply.status));
+    if (reply.status !== 200) return err(runRequestError(reply.status));
     const body = reply.body;
     if (!isObject(body) || typeof body['status'] !== 'string') return err(unreadable(200));
     const status = body['status'];
     if (TERMINAL_STATUSES.has(status)) {
       // A terminal record carries `output` (completed) or `error` (failed), like the events.
-      return ok(withEvent(undefined, mapHermesEvent({ ...body, event: `run.${status}` })));
+      return ok(withEvent(undefined, mapHermesEvent({ ...body, event: `run.${status}` }), `run.${status}`));
     }
     if (status === 'waiting_for_approval' && isObject(body['approval'])) {
-      return ok(withEvent(undefined, mapHermesEvent({ ...body['approval'], event: 'approval.request' })));
+      return ok(withEvent(undefined, mapHermesEvent({ ...body['approval'], event: 'approval.request' }), `status.${status}`));
     }
-    return ok({ terminal: false });
+    return ok({ terminal: false, ...nameOf(`status.${status}`) });
   },
 
   approvalRequest(runId, requestId, decision): HermesRequest {
@@ -226,7 +260,7 @@ export const HERMES_WIRE: HermesWire = {
   fromApprovalResponse(reply) {
     if (reply.status === 200) return ok('accepted');
     if (reply.status === 409) return ok('already_resolved');
-    return err(httpStatusError(reply.status));
+    return err(runRequestError(reply.status));
   },
 
   stopRequest(runId): HermesRequest {
@@ -234,7 +268,7 @@ export const HERMES_WIRE: HermesWire = {
   },
 
   fromStopResponse(reply): Result<void> {
-    return reply.status >= 200 && reply.status < 300 ? ok(undefined) : err(httpStatusError(reply.status));
+    return reply.status >= 200 && reply.status < 300 ? ok(undefined) : err(runRequestError(reply.status));
   },
 
   healthRequest(): HermesRequest {

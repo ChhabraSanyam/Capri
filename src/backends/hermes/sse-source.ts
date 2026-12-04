@@ -26,7 +26,7 @@ import {
   type SseFrame,
   type TaskEventSource,
 } from './hermes-adapter.js';
-import { createDeadline, describeUrl, fetchFailure, httpStatusError, unreadable } from './hermes-http.js';
+import { createDeadline, describeUrl, fetchFailure, runRequestError, unreadable } from './hermes-http.js';
 
 export class SseParser {
   private buffer = '';
@@ -147,7 +147,8 @@ export class SseSource implements TaskEventSource {
       log.info(`hermes: ${where} -> ${response.status}`);
       if (response.status !== 200) {
         void response.body?.cancel().catch(() => undefined);
-        throw new HermesTransportError(httpStatusError(response.status));
+        // This source only reads a run's events, so a 404 means the run's stream is gone, not a bad address.
+        throw new HermesTransportError(runRequestError(response.status));
       }
       const type = response.headers.get('content-type') ?? '';
       if (!type.toLowerCase().includes('text/event-stream') || response.body === null) {

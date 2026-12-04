@@ -6,6 +6,12 @@ import type { ConnectionState, TaskEvent, TaskHandle } from '../../src/backends/
 type ConnectionStates = ConnectionState[];
 import { buildAskInstructions } from '../../src/domain/contract/agent-prompt.js';
 import { HERMES_CONNECT_TIMEOUT_MS } from '../../src/config/constants.js';
+import { HERMES_ERRORS } from '../../src/backends/hermes/hermes-http.js';
+import { HERMES_WIRE } from '../../src/backends/hermes/hermes-wire.js';
+import { SseSource } from '../../src/backends/hermes/sse-source.js';
+import { TaskFlow } from '../../src/app/task-flow.js';
+import { TaskPanelModel } from '../../src/domain/task-panel-view.js';
+import type { PersonaRequest } from '../../src/domain/persona/persona.js';
 import { TaskModel } from '../../src/domain/contract/task-model.js';
 
 const BASE = 'https://hermes.example';
@@ -204,7 +210,7 @@ describe('LiveHermesAdapter ask', () => {
         'GET /v1/runs/run_abc/events': networkDown,
         'GET /v1/runs/run_abc': json(200, { status: 'completed', output: 'Polled.', reasoning_content: REASONING }),
       },
-      { timing: { streamResumeMaxAttempts: 0 } as never },
+      {},
     );
     const second = await polled.adapter.ask({ text: 'hi' });
     if (!second.ok) throw new Error('start failed');
@@ -307,23 +313,21 @@ describe('LiveHermesAdapter: no reply timeouts, and a slow reply never fails the
     expect(adapter.connection.value).toBe('connected');
   });
 
-  it('ends a run Hermes no longer knows (404 on the status), and does not touch the connection state itself', async () => {
-    const { adapter } = makeAdapter(
-      {
-        ...HEALTHY,
-        'POST /v1/runs': RUN_STARTED,
-        'GET /v1/runs/run_abc/events': networkDown,
-        'GET /v1/runs/run_abc': json(404, {}),
-      },
-      { timing: { streamResumeMaxAttempts: 1 } as never },
-    );
+  it('ends a run Hermes no longer knows (404 on the status) with a run message, and does not touch the connection state', async () => {
+    const { adapter, calls } = makeAdapter({
+      ...HEALTHY,
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': networkDown,
+      'GET /v1/runs/run_abc': json(404, {}),
+    });
     expect((await adapter.testConnection()).ok).toBe(true);
     const started = await adapter.ask({ text: 'x' });
     if (!started.ok) throw new Error('start failed');
     const events = await collect(started.value);
-    expect(events[events.length - 1]).toMatchObject({ type: 'failed' });
-    // A fire-and-forget connection test ran (its health call succeeds), so the state is still connected.
-    await vi.waitFor(() => expect(adapter.connection.value).toBe('connected'));
+    expect(events).toEqual([{ type: 'failed', reason: HERMES_ERRORS.runGone }]);
+    expect(adapter.connection.value).toBe('connected');
+    // A lost run is not a lost connection: no connection test ran (health was called once, by the test above).
+    expect(calls.filter((c) => c.url.endsWith('/health'))).toHaveLength(1);
   });
 
   it('applies only the connect timeout to opening the run request', async () => {
@@ -483,13 +487,13 @@ describe('LiveHermesAdapter runs', () => {
           json(200, { object: 'hermes.run', run_id: 'run_abc', status: 'completed', output: 'All done.' }),
         ],
       },
-      { timing: { streamResumeMaxAttempts: 2, streamResumeBaseDelayMs: 1 } },
+      { timing: { streamResumeBaseDelayMs: 1 } },
     );
     const started = await adapter.ask({ text: 'x' });
     if (!started.ok) throw new Error('start failed');
     expect(await collect(started.value)).toEqual([{ type: 'completed', summary: 'All done.' }]);
-    // Two plain retries, then every further retry also reads the status.
-    expect(calls.filter((c) => c.url.endsWith('/events')).length).toBe(4);
+    // The status is read after every stream failure, before the stream is reopened.
+    expect(calls.filter((c) => c.url.endsWith('/events')).length).toBe(2);
     expect(calls.filter((c) => c.url === `${BASE}/v1/runs/run_abc`).length).toBe(2);
   });
 
@@ -634,5 +638,203 @@ describe('selectAgentBackend', () => {
     expect(agent?.kind).toBe('live');
     expect((agent as LiveHermesAdapter).baseUrl).toBe(BASE);
     expect(selectAgentBackend({ mode: 'live', home: 'live', agent: 'live', missing: [] })?.connection.value).toBe('not_configured');
+  });
+});
+
+/**
+ * The failing sequence seen on a real Hermes 0.21.4 behind a Cloudflare Tunnel (task 34.5 bug fix).
+ * The released 0.21.4 (tag v2026.9.21) serves a run's event stream once: frames carry no `id:` and no
+ * `seq`, `?last_seq=` is ignored, and `GET /v1/runs/{id}/events` answers 404 after the first stream
+ * ended or dropped. The finished run's reply is only in `GET /v1/runs/{id}`.
+ */
+describe('LiveHermesAdapter against a Hermes that serves the event stream once (0.21.4 release)', () => {
+  /** A frame as 0.21.4 writes it: `data:` only, no `id:`, no `seq`. */
+  const plain = (body: Record<string, unknown>): string => `data: ${JSON.stringify({ run_id: 'run_abc', timestamp: 1, ...body })}\n\n`;
+  const RUN_NOT_FOUND = json(404, { error: { message: 'Run not found: run_abc', type: 'invalid_request_error', code: 'run_not_found' } });
+  const statusDone = (output: string) => json(200, { object: 'hermes.run', run_id: 'run_abc', status: 'completed', completed: true, output });
+  const statusRunning = json(200, { object: 'hermes.run', run_id: 'run_abc', status: 'running' });
+  const deltas = [plain({ event: 'message.delta', delta: 'Hello ' }), plain({ event: 'message.delta', delta: 'world.' })];
+  const FAST = { timing: { streamResumeBaseDelayMs: 1, streamResumeMaxDelayMs: 2 } } as const;
+
+  async function run(routes: Record<string, Responder | Responder[]>, extra: Partial<LiveHermesOptions> = {}) {
+    const rig = makeAdapter(routes, { ...FAST, ...extra });
+    const started = await rig.adapter.ask({ text: 'say hello' });
+    if (!started.ok) throw new Error('start failed');
+    const events = await collect(started.value);
+    return { ...rig, events, eventCalls: rig.calls.filter((c) => c.url.includes('/events')), statusCalls: rig.calls.filter((c) => c.url === `${BASE}/v1/runs/run_abc`) };
+  }
+
+  it('finishes normally when run.completed arrives and the stream closes, with no follow-up request', async () => {
+    const { events, eventCalls, statusCalls } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': [sse([...deltas, plain({ event: 'run.completed', completed: true, output: 'Hello world.' }), ': stream closed\n\n']), RUN_NOT_FOUND],
+      'GET /v1/runs/run_abc': RUN_NOT_FOUND,
+    });
+    expect(events).toEqual([{ type: 'completed', summary: 'Hello world.' }]);
+    expect(eventCalls).toHaveLength(1);
+    expect(statusCalls).toHaveLength(0);
+  });
+
+  it('reads the reply from the run status when the stream closes with no terminal event and the reopening would 404', async () => {
+    const { events, eventCalls, statusCalls, adapter } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': [sse([...deltas, ': stream closed\n\n']), RUN_NOT_FOUND],
+      'GET /v1/runs/run_abc': statusDone('Hello world, from the record.'),
+    });
+    expect(events).toEqual([{ type: 'completed', summary: 'Hello world, from the record.' }]);
+    // The status was read first, so the 404 on a reopening never happened.
+    expect(eventCalls).toHaveLength(1);
+    expect(statusCalls).toHaveLength(1);
+    expect(adapter.connection.value).not.toBe('failed');
+  });
+
+  it('completes with the streamed text when the status 404s after message events arrived', async () => {
+    const { events } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': [sse(deltas), RUN_NOT_FOUND],
+      'GET /v1/runs/run_abc': RUN_NOT_FOUND,
+    });
+    expect(events).toEqual([{ type: 'completed', summary: 'Hello world.' }]);
+  });
+
+  it('keeps the run alive when the events 404 but the run is still going, and reads the reply from the status', async () => {
+    const { events, eventCalls, statusCalls, adapter } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      // The first stream drops mid-run; Hermes dropped the stream with it, so the reopening is a 404.
+      'GET /v1/runs/run_abc/events': [sse([plain({ event: 'tool.started', tool: 'web_search' })], 'drop'), RUN_NOT_FOUND],
+      'GET /v1/runs/run_abc': [statusRunning, statusRunning, statusRunning, statusDone('Found it.')],
+    });
+    expect(events).toEqual([{ type: 'step', text: 'Using web_search' }, { type: 'completed', summary: 'Found it.' }]);
+    expect(eventCalls).toHaveLength(2);
+    expect(statusCalls.length).toBeGreaterThanOrEqual(3);
+    expect(adapter.connection.value).not.toBe('failed');
+  });
+
+  it('never says the address is unknown for a run it started: a lost run fails with a run message', async () => {
+    const { events, calls } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': RUN_NOT_FOUND,
+      'GET /v1/runs/run_abc': RUN_NOT_FOUND,
+    });
+    expect(events).toEqual([{ type: 'failed', reason: HERMES_ERRORS.runGone }]);
+    expect(JSON.stringify(events)).not.toMatch(/address|URL/i);
+    // No connection test: the URL worked for the run request.
+    expect(calls.some((c) => c.url.endsWith('/health'))).toBe(false);
+  });
+
+  it('says the reply was lost when Hermes reports the run finished but no text ever arrived', async () => {
+    const { events } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': [sse([], 'close'), RUN_NOT_FOUND],
+      'GET /v1/runs/run_abc': json(200, { object: 'hermes.run', run_id: 'run_abc', status: 'completed' }),
+    });
+    expect(events).toEqual([{ type: 'failed', reason: HERMES_ERRORS.replyLost }]);
+    expect(HERMES_ERRORS.replyLost).toBe('Hermes finished but I lost the connection before reading the reply.');
+  });
+
+  it('uses the streamed text when run.completed has no output, and the interim text when there is none', async () => {
+    const fromDeltas = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': sse([...deltas, plain({ event: 'run.completed', completed: true, output: '' })]),
+    });
+    expect(fromDeltas.events).toEqual([{ type: 'completed', summary: 'Hello world.' }]);
+
+    const fromInterim = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': sse([plain({ event: 'message.interim', text: 'Checking the lamp.' }), plain({ event: 'run.completed', completed: true })]),
+    });
+    expect(fromInterim.events).toEqual([
+      { type: 'step', text: 'Checking the lamp.' },
+      { type: 'completed', summary: 'Checking the lamp.' },
+    ]);
+
+    // The run's own output wins over streamed text.
+    const wins = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': sse([...deltas, plain({ event: 'run.completed', completed: true, output: 'The answer.' })]),
+    });
+    expect(wins.events).toEqual([{ type: 'completed', summary: 'The answer.' }]);
+  });
+
+  it('still reconnects with last_seq after a mid-run drop, reading the status first (Hermes with a replay buffer)', async () => {
+    const { events, eventCalls, statusCalls } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': sse([frame(1, { event: 'tool.started', tool: 'a' }), frame(2, { event: 'message.delta', delta: 'Hi ' })], 'drop'),
+      'GET /v1/runs/run_abc/events?last_seq=2': sse([frame(2, { event: 'message.delta', delta: 'Hi ' }), frame(3, { event: 'message.delta', delta: 'there.' }), frame(4, { event: 'run.completed', output: '' })]),
+      'GET /v1/runs/run_abc': statusRunning,
+    });
+    expect(eventCalls.map((c) => c.url)).toEqual([`${BASE}/v1/runs/run_abc/events`, `${BASE}/v1/runs/run_abc/events?last_seq=2`]);
+    expect(statusCalls).toHaveLength(1);
+    // The replayed delta at seq 2 is not counted twice.
+    expect(events).toEqual([{ type: 'step', text: 'Using a' }, { type: 'completed', summary: 'Hi there.' }]);
+  });
+
+  it('keeps the not-found-address wording for a wrong URL only, never for run requests', async () => {
+    const reply = { status: 404, body: { error: { code: 'run_not_found' } } };
+    for (const result of [HERMES_WIRE.fromRunStatus(reply), HERMES_WIRE.fromApprovalResponse(reply), HERMES_WIRE.fromStopResponse(reply)]) {
+      expect(result.ok ? undefined : result.error.message).toBe(HERMES_ERRORS.runGone);
+      expect(result.ok ? undefined : result.error).not.toHaveProperty('setting');
+    }
+    // Starting a run and the connection test do use the configured address, so 404 there means a wrong URL.
+    for (const result of [HERMES_WIRE.fromRunStarted(reply), HERMES_WIRE.fromHealth(reply), HERMES_WIRE.fromCapabilities(reply)]) {
+      expect(result.ok ? undefined : result.error.message).toBe(HERMES_ERRORS.notFound);
+    }
+    const source = new SseSource({ fetch: async () => new Response('{}', { status: 404 }), log: { info: () => undefined, warn: () => undefined } });
+    const open = async (): Promise<void> => {
+      for await (const _frame of source.open(`${BASE}/v1/runs/run_abc/events`, { bearerKey: KEY }, new AbortController().signal)) void _frame;
+    };
+    await expect(open()).rejects.toMatchObject({ error: { kind: 'not_found', message: HERMES_ERRORS.runGone } });
+
+    // A wrong URL at the start of a run still says so.
+    const wrong = makeAdapter({ 'POST /v1/runs': json(404, {}) });
+    const started = await wrong.adapter.ask({ text: 'x' });
+    expect(started.ok ? undefined : started.error.message).toBe(HERMES_ERRORS.notFound);
+  });
+
+  it('logs each request and event name through the log, never text or the key', async () => {
+    const { logs } = await run({
+      'POST /v1/runs': RUN_STARTED,
+      'GET /v1/runs/run_abc/events': [sse([plain({ event: 'tool.started', tool: 'a' }), ...deltas, plain({ event: 'run.completed', output: 'SECRET_REPLY_TEXT' })]), RUN_NOT_FOUND],
+    });
+    const text = logs.join('\n');
+    expect(text).toContain('hermes: POST hermes.example/v1/runs -> 202');
+    expect(text).toContain('hermes: GET hermes.example/v1/runs/run_abc/events -> 200');
+    expect(text).toContain('hermes: event tool.started');
+    expect(text).toContain('hermes: event message.delta');
+    expect(text).toContain('hermes: event message.delta x2');
+    expect(text).toContain('hermes: event run.completed');
+    expect(text).not.toContain('SECRET_REPLY_TEXT');
+    expect(text).not.toContain('Hello');
+    expect(text).not.toContain(KEY);
+  });
+
+  it('puts the real reply text in the speech path: the ask flow hands the final text to onReply', async () => {
+    const rig = makeAdapter(
+      {
+        'POST /v1/runs': RUN_STARTED,
+        'GET /v1/runs/run_abc/events': [sse([...deltas, ': stream closed\n\n']), RUN_NOT_FOUND],
+        'GET /v1/runs/run_abc': statusDone('It is a lovely evening.'),
+      },
+      FAST,
+    );
+    const said: PersonaRequest[] = [];
+    const flow = new TaskFlow({
+      agent: rig.adapter,
+      persona: {
+        say: (request) => {
+          said.push(request);
+          return [];
+        },
+      },
+      getAnimator: () => undefined,
+      panel: new TaskPanelModel(),
+      logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+    });
+    const replies: string[] = [];
+    await new Promise<void>((resolve) => {
+      void flow.ask({ text: 'how is the evening' }, { onReply: (text) => void replies.push(text), onSettled: resolve });
+    });
+    expect(replies).toEqual(['It is a lovely evening.']);
+    expect(JSON.stringify(said)).not.toMatch(/failure|address/);
   });
 });

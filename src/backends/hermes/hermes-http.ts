@@ -24,13 +24,18 @@ export const HERMES_ERRORS = {
   timeout: 'Could not open a connection to Hermes in time.',
   cancelled: 'The request was cancelled before it finished.',
   auth: 'Hermes did not accept the key. Check the Hermes key.',
+  /** A wrong configured URL: only for the connection test and for starting a run, never for a run in flight. */
   notFound: 'Hermes does not know that address. Check the Hermes URL.',
   busy: 'Hermes is busy with too many tasks. Try again in a moment.',
   server: 'Hermes had a problem on its side.',
   incomplete: 'Hermes could not finish a reply.',
   rejected: 'Hermes did not accept the request.',
   unreadable: 'Hermes sent a reply Capri cannot read.',
-  streamLost: 'Lost the connection to the Hermes task.',
+  /** A run Capri started that Hermes no longer knows (its events and status both 404). */
+  runGone: 'Hermes no longer has that task, so I could not read its reply.',
+  /** Hermes reports the task done, but the reply never reached Capri. */
+  replyLost: 'Hermes finished but I lost the connection before reading the reply.',
+  streamLost: 'I lost the connection to Hermes before it finished.',
 } as const;
 
 /** The error for an HTTP status Capri did not expect. Fixed text only. */
@@ -46,6 +51,16 @@ export function httpStatusError(status: number): BackendError {
   if (status >= 500) return { kind: 'server', message: HERMES_ERRORS.server, httpStatus: status };
   if (status >= 400) return { kind: 'invalid_response', message: HERMES_ERRORS.rejected, httpStatus: status };
   return { kind: 'invalid_response', message: HERMES_ERRORS.unreadable, httpStatus: status };
+}
+
+/**
+ * The error for an HTTP status on a request about a run Capri already started (events, status,
+ * approval, stop). A 404 there says nothing about the configured address, which already worked for
+ * `POST /v1/runs`: it means Hermes no longer has that run. Same as `httpStatusError` for other statuses.
+ */
+export function runRequestError(status: number): BackendError {
+  if (status === 404) return { kind: 'not_found', message: HERMES_ERRORS.runGone, httpStatus: status };
+  return httpStatusError(status);
 }
 
 export function unreadable(status?: number): BackendError {

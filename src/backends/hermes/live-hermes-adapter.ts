@@ -22,12 +22,17 @@
  *   request carries only the new user message (docs/hermes-integration.md, "Sessions on the runs
  *   endpoint").
  * - Ask: `POST /v1/runs` with an `Idempotency-Key`, then the event stream. There is no timeout on a
- *   run: only a connect timeout on opening a request. A dropped stream is reopened with `?last_seq=`
- *   for as long as the run lives (doubling delay up to a cap). After a few failed reopenings, each
- *   retry also reads `GET /v1/runs/{id}`, which ends the run when it finished meanwhile or when
- *   Hermes no longer knows it. Frames at or below the last seen `seq` are skipped, so a resume never
- *   repeats an event. `cancel()` sends `POST /v1/runs/{id}/stop` and ends the stream with a `failed`
- *   event, as `TaskHandle` promises.
+ *   run: only a connect timeout on opening a request. When the stream ends or drops before a terminal
+ *   event, the run's status (`GET /v1/runs/{id}`) is read first, because a finished run's reply is
+ *   there (Hermes 0.21.4 as released serves each run's stream once and has no replay). A run still
+ *   going gets its stream reopened with `?last_seq=` (doubling delay up to a cap, no limit). When
+ *   Hermes answers 404 to the events request, the stream is gone for good and the status is polled
+ *   until the run ends. A 404 for a run Capri started never means a wrong address: it is a run
+ *   Hermes no longer has, which completes with the text already received, else fails with a
+ *   run-specific message. The reply is `run.completed`'s `output`, else the streamed
+ *   `message.delta` text, else the `message.interim` text. Frames at or below the last seen `seq`
+ *   are skipped, so a resume never repeats an event. `cancel()` sends `POST /v1/runs/{id}/stop` and
+ *   ends the stream with a `failed` event, as `TaskHandle` promises.
  * - Approvals: `respondToApproval` posts `once` or `deny` with the request id. 409 means it was
  *   already answered; either way the stream gets `approval_resolved` so the panel hides its buttons.
  * - Every text that leaves the adapter (step, description, summary, reason) is scrubbed of the key,
@@ -75,14 +80,12 @@ import { SseSource } from './sse-source.js';
 export interface HermesTiming {
   /** The only timeout: opening a request. Never applied to a reply or to a stream that is open. */
   readonly connectTimeoutMs: number;
-  readonly streamResumeMaxAttempts: number;
   readonly streamResumeBaseDelayMs: number;
   readonly streamResumeMaxDelayMs: number;
 }
 
 export const DEFAULT_HERMES_TIMING: HermesTiming = {
   connectTimeoutMs: HERMES_CONNECT_TIMEOUT_MS,
-  streamResumeMaxAttempts: TIER2.streamResumeMaxAttempts,
   streamResumeBaseDelayMs: TIER2.streamResumeBaseDelayMs,
   streamResumeMaxDelayMs: TIER2.streamResumeMaxDelayMs,
 };
@@ -123,8 +126,11 @@ const NO_FETCH: BackendError = Object.freeze({ kind: 'network_or_cors', message:
 
 /** Kinds that look like a lost connection: a connection test settles whether it really is. */
 const CONNECTION_FAILURES = new Set<BackendError['kind']>(['auth', 'network_or_cors', 'not_found', 'bad_config', 'refused_scheme']);
-/** Stream failures that no resume can fix. */
-const FATAL_STREAM = new Set<BackendError['kind']>(['auth', 'not_found', 'bad_config', 'refused_scheme']);
+/**
+ * Stream failures that no resume can fix. `not_found` is not one: for a run already started it means
+ * the stream is gone (handled by reading the status), never a wrong address.
+ */
+const FATAL_STREAM = new Set<BackendError['kind']>(['auth', 'bad_config', 'refused_scheme']);
 
 function randomId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -192,6 +198,40 @@ class TaskEventQueue {
   }
 }
 
+/**
+ * The debug log of event names: one line per change of name, and a count when a name repeats (a long
+ * reply is hundreds of `message.delta` frames). Names only, never text.
+ */
+class EventNameLog {
+  private last: string | undefined;
+  private repeats = 0;
+
+  constructor(private readonly log: HermesLog) {}
+
+  note(name: string): void {
+    if (name === this.last) {
+      this.repeats += 1;
+      return;
+    }
+    this.flush();
+    this.last = name;
+    this.repeats = 1;
+    this.log.info(`hermes: event ${name}`);
+  }
+
+  flush(): void {
+    if (this.last !== undefined && this.repeats > 1) this.log.info(`hermes: event ${this.last} x${this.repeats}`);
+    this.last = undefined;
+    this.repeats = 0;
+  }
+}
+
+/** How one reading of the event stream ended. */
+type StreamEnd =
+  | { readonly kind: 'ended' | 'dropped'; readonly advanced: boolean }
+  | { readonly kind: 'terminal' | 'stopped' | 'gone' }
+  | { readonly kind: 'fatal'; readonly error: BackendError };
+
 interface Configured {
   readonly http: HermesHttp;
 }
@@ -203,6 +243,10 @@ interface Run {
   readonly controller: AbortController;
   lastSeq: number | undefined;
   finished: boolean;
+  /** The `message.delta` text so far: the reply when the run's own `output` is empty or never arrives. */
+  deltaText: string;
+  /** The `message.interim` text so far: the reply when there is no delta text either. */
+  interimText: string;
 }
 
 export class LiveHermesAdapter implements AgentBackend {
@@ -293,6 +337,8 @@ export class LiveHermesAdapter implements AgentBackend {
       controller: new AbortController(),
       lastSeq: undefined,
       finished: false,
+      deltaText: '',
+      interimText: '',
     };
     void this.pump(http, run);
     return ok({
@@ -362,9 +408,25 @@ export class LiveHermesAdapter implements AgentBackend {
     run.queue.close();
   }
 
+  /** The streamed reply text so far: the delta text, else the interim text. Empty when there is none. */
+  private streamedReply(run: Run): string {
+    const deltas = run.deltaText.trim();
+    return deltas !== '' ? deltas : run.interimText.trim();
+  }
+
+  /** The event that ends the run for a terminal frame, with the streamed text standing in for an empty `output`. */
+  private terminalEvent(run: Run, mapped: WireTaskEvent): TaskEvent {
+    const event = mapped.event ?? { type: 'failed' as const, reason: HERMES_ERRORS.streamLost };
+    if (event.type === 'completed' && event.summary.trim() === '') {
+      const streamed = this.streamedReply(run);
+      if (streamed !== '') return { type: 'completed', summary: streamed };
+    }
+    return event;
+  }
+
   /**
    * Apply one mapped frame: `terminal` when the run ended, `advanced` when it moved the run on (a
-   * new `seq` or an event), `skipped` for a repeat or an ignorable frame.
+   * new `seq`, an event, or reply text), `skipped` for a repeat or an ignorable frame.
    */
   private apply(run: Run, mapped: WireTaskEvent): 'terminal' | 'advanced' | 'skipped' {
     let advanced = false;
@@ -373,8 +435,16 @@ export class LiveHermesAdapter implements AgentBackend {
       run.lastSeq = mapped.seq;
       advanced = true;
     }
+    if (mapped.delta !== undefined) {
+      run.deltaText = (run.deltaText + mapped.delta).slice(0, TIER2.maxReplyScanChars);
+      advanced = true;
+    }
+    if (mapped.interim !== undefined) {
+      run.interimText = `${run.interimText}${run.interimText === '' ? '' : '\n'}${mapped.interim}`.slice(0, TIER2.maxReplyScanChars);
+      advanced = true;
+    }
     if (mapped.terminal) {
-      this.finish(run, mapped.event ?? { type: 'failed', reason: HERMES_ERRORS.streamLost });
+      this.finish(run, this.terminalEvent(run, mapped));
       return 'terminal';
     }
     if (mapped.event !== undefined) {
@@ -388,35 +458,34 @@ export class LiveHermesAdapter implements AgentBackend {
    * Stream and resume until the run ends. Never throws; always ends the run. There is no limit on the
    * number of reopenings and no timeout: a run lives until Hermes finishes it, Hermes no longer knows
    * it, the key is refused, or the user cancels.
+   *
+   * Each time the stream ends or drops before a terminal event, the status is read before anything is
+   * reopened. Hermes 0.21.4 as released serves a run's stream once: a reply that finished while the
+   * stream was down is only in the status, and a reopening gets a 404.
    */
   private async pump(http: HermesHttp, run: Run): Promise<void> {
     const signal = run.controller.signal;
     let failures = 0;
+    let eventsGone = false;
     try {
       while (!run.finished) {
-        const url = hermesUrl(http.endpoint, this.wire.eventsRequest(run.runId, run.lastSeq).path);
-        let fatal: BackendError | undefined;
-        try {
-          for await (const frame of this.source.open(url, http.auth, signal)) {
-            const mapped = this.wire.fromTaskEvent(frame);
-            const applied = mapped === null ? 'skipped' : this.apply(run, mapped);
-            if (applied === 'terminal') return;
+        if (!eventsGone) {
+          const end = await this.readStream(http, run);
+          if (run.finished || signal.aborted || end.kind === 'terminal' || end.kind === 'stopped') return;
+          if (end.kind === 'fatal') return this.failFatal(run, end.error);
+          if (end.kind === 'gone') {
+            eventsGone = true;
+            http.log.warn('hermes: the run event stream is gone, so the run status is read instead');
+          } else if (end.kind === 'ended' || end.kind === 'dropped') {
+            http.log.info(`hermes: the event stream ${end.kind === 'ended' ? 'ended' : 'dropped'} before a terminal event`);
             // Only real progress resets the backoff, so a server that drops right after a repeated
             // or ignorable frame keeps backing off.
-            if (applied === 'advanced') failures = 0;
+            failures = end.advanced ? 1 : failures + 1;
           }
-        } catch (cause) {
-          const error = cause instanceof HermesTransportError ? cause.error : undefined;
-          if (error !== undefined && FATAL_STREAM.has(error.kind)) fatal = error;
         }
+        if ((await this.pollOnce(http, run)) === 'ended') return;
         if (run.finished || signal.aborted) return;
-        if (fatal !== undefined) return this.failFatal(run, fatal);
-        // The stream ended or dropped before a terminal event: reopen after `lastSeq`.
-        failures += 1;
-        await pause(this.backoffMs(failures), signal);
-        if (run.finished || signal.aborted) return;
-        // Past a few failures the event buffer may be gone, so each retry also reads the status.
-        if (failures > this.timing.streamResumeMaxAttempts && (await this.pollOnce(http, run)) === 'ended') return;
+        await pause(eventsGone ? this.statusPollMs() : this.backoffMs(failures), signal);
       }
     } catch {
       // Defensive: a bug here must not leave the run waiting forever.
@@ -425,10 +494,42 @@ export class LiveHermesAdapter implements AgentBackend {
     }
   }
 
+  /** Open the event stream after `lastSeq` and apply its frames until it ends, drops, or the run ends. */
+  private async readStream(http: HermesHttp, run: Run): Promise<StreamEnd> {
+    const signal = run.controller.signal;
+    const url = hermesUrl(http.endpoint, this.wire.eventsRequest(run.runId, run.lastSeq).path);
+    const names = new EventNameLog(http.log);
+    let advanced = false;
+    try {
+      for await (const frame of this.source.open(url, http.auth, signal)) {
+        const mapped = this.wire.fromTaskEvent(frame);
+        names.note(mapped === null ? '(unreadable)' : (mapped.name ?? '(unnamed)'));
+        const applied = mapped === null ? 'skipped' : this.apply(run, mapped);
+        if (applied === 'terminal') return { kind: 'terminal' };
+        if (applied === 'advanced') advanced = true;
+      }
+    } catch (cause) {
+      if (run.finished || signal.aborted) return { kind: 'stopped' };
+      const error = cause instanceof HermesTransportError ? cause.error : undefined;
+      if (error?.kind === 'not_found') return { kind: 'gone' };
+      if (error !== undefined && FATAL_STREAM.has(error.kind)) return { kind: 'fatal', error };
+      return { kind: 'dropped', advanced };
+    } finally {
+      names.flush();
+    }
+    if (run.finished || signal.aborted) return { kind: 'stopped' };
+    return { kind: 'ended', advanced };
+  }
+
   /** The wait before reopening after `failures` failures in a row: doubling, up to the cap. */
   private backoffMs(failures: number): number {
     const doublings = Math.min(Math.max(failures - 1, 0), 20);
     return Math.min(this.timing.streamResumeMaxDelayMs, this.timing.streamResumeBaseDelayMs * 2 ** doublings);
+  }
+
+  /** The wait between status reads once the event stream is gone. */
+  private statusPollMs(): number {
+    return Math.min(this.timing.streamResumeMaxDelayMs, this.timing.streamResumeBaseDelayMs * 3);
   }
 
   /** End the run for a failure no retry can fix, and let a connection test judge a refused key. */
@@ -437,13 +538,40 @@ export class LiveHermesAdapter implements AgentBackend {
     this.finish(run, { type: 'failed', reason: error.message });
   }
 
+  /**
+   * Hermes no longer has this run (its status is 404). If text of the reply already arrived, that
+   * text is the reply. Otherwise the run fails with a message that blames the run, not the address.
+   */
+  private runForgotten(http: HermesHttp, run: Run): void {
+    const streamed = this.streamedReply(run);
+    if (streamed !== '') {
+      http.log.info('hermes: Hermes no longer has the run, so the text received so far is the reply');
+      this.finish(run, { type: 'completed', summary: streamed });
+      return;
+    }
+    this.finish(run, { type: 'failed', reason: HERMES_ERRORS.runGone });
+  }
+
   /** `GET /v1/runs/{id}` once: `ended` when the run is over, else `open`. */
   private async pollOnce(http: HermesHttp, run: Run): Promise<'ended' | 'open'> {
     const signal = run.controller.signal;
     const reply = await this.call(http, this.wire.statusRequest(run.runId), signal);
     if (run.finished || signal.aborted) return 'ended';
     const status = reply.ok ? this.wire.fromRunStatus(reply.value) : reply;
-    if (status.ok) return this.apply(run, status.value) === 'terminal' ? 'ended' : 'open';
+    if (status.ok) {
+      http.log.info(`hermes: run status ${status.value.name ?? '(unnamed)'}`);
+      const done = status.value;
+      // Finished according to Hermes, with no text in the record and none streamed: the reply never reached Capri.
+      if (done.terminal && done.event?.type === 'completed' && done.event.summary.trim() === '' && this.streamedReply(run) === '') {
+        this.finish(run, { type: 'failed', reason: HERMES_ERRORS.replyLost });
+        return 'ended';
+      }
+      return this.apply(run, done) === 'terminal' ? 'ended' : 'open';
+    }
+    if (status.error.kind === 'not_found') {
+      this.runForgotten(http, run);
+      return 'ended';
+    }
     if (FATAL_STREAM.has(status.error.kind)) {
       this.failFatal(run, status.error);
       return 'ended';

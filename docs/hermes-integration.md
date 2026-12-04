@@ -230,7 +230,7 @@ All shapes in this section are **[source]**. The user ran no runs call.
 
 - Body: `{object: "hermes.run", run_id, status, created_at, updated_at, session_id, model, last_event, ...}`. Terminal records add `completed`, `partial`, `interrupted`, and either `output`, `usage`, `runtime` (completed) or `error` (failed). While waiting, `approval` holds the pending `approval.request` event.
 - `status` values: `queued`, `running`, `waiting_for_approval`, `stopping`, `completed`, `failed`, `cancelled`, `interrupted`. Terminal set: `completed`, `failed`, `cancelled`, `interrupted` ([canary `api_server_run_idempotency.py` L19](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/gateway/platforms/api_server_run_idempotency.py#L19)).
-- Capri uses this as a fallback only (decision for task 21.10): when a dropped event stream cannot be reopened with `?last_seq=` after a bounded number of retries, Capri polls this record at `TIER2.pollIntervalMs`, at most `TIER2.pollMaxAttempts` times, until it reaches a terminal status.
+- Capri reads this record after every event stream end or drop that came before a terminal event (task 34.5 bug fix), and then every few seconds when the events endpoint answers 404. The reply of a finished run is `output` here. The record is kept for `_RUN_STATUS_TTL` = 3600 s after the run ends ([release v0.21.4 `api_server.py` L4061](https://github.com/NousResearch/hermes-agent/blob/v2026.9.21/gateway/platforms/api_server.py#L4061)). A 404 on it means Hermes no longer has the run.
 
 **Event stream: `GET /v1/runs/{run_id}/events`** ([L1064 to L1153](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/gateway/platforms/api_server_runs.py#L1064-L1153))
 
@@ -255,6 +255,19 @@ All shapes in this section are **[source]**. The user ran no runs call.
 | `run.interrupted` | `error: "Gateway shutdown interrupted the run."` | Treated as failed. |
 
 Unknown `event` names are ignored. Terminal events are exactly `run.completed`, `run.failed`, `run.cancelled`, `run.interrupted`.
+
+**The release 0.21.4 serves the event stream once (task 34.5 bug fix).** `GET /health` reports `0.21.4` for two different builds, and they differ here. The **[source]** facts below are from tag `v2026.9.21` (the 0.21.4 release, [`api_server_runs.py` L1015 to L1056](https://github.com/NousResearch/hermes-agent/blob/v2026.9.21/gateway/platforms/api_server_runs.py#L1015-L1056)) against the canary commit above:
+
+| | Release `v2026.9.21` | Canary `666f313` |
+|---|---|---|
+| Events handler reads | one `asyncio.Queue`, consumed by whoever reads it | a `_RunStream` with a 1000-event backlog |
+| Frames | `data: <json>\n\n`, no `id:`, no `seq` in the JSON, no `: open` | `id: <seq>`, `seq` in the JSON, `: open` first |
+| `?last_seq=` / `Last-Event-ID` | not read | replays events after it |
+| After the stream ends or the client drops | the handler's `finally` calls `_drop_run_transport` (L1055), so every later `GET /events` is 404 `run_not_found` (L1033) | the buffer stays until `_RUN_STREAM_TTL` (300 s) |
+| Events produced after the stream was dropped | discarded (`put_event` only enqueues while the run's queue is registered) | kept in the backlog |
+| `GET /v1/runs/{id}` | 200 with `status` and `output`, for `_RUN_STATUS_TTL` (3600 s) | same |
+
+So against the release, a stream that ends or drops before `run.completed` has been read leaves the reply only in the status record, and any reopening gets a 404 that says nothing about the configured address. Capri therefore reads the status first, treats a 404 on the events request as "the stream is gone, poll the status", never maps a 404 on a run request to the wrong-address message (that message is only for `POST /v1/runs` and the connection test), and takes the reply from `run.completed.output`, else the status `output`, else the concatenated `message.delta` text, else the `message.interim` text. A 404 on the status with text already received completes the run with that text; with none it fails with "Hermes no longer has that task, so I could not read its reply."
 
 **Answer an approval: `POST /v1/runs/{run_id}/approval`** ([L1165 to L1216](https://github.com/NousResearch/hermes-agent/blob/666f313d1d3abd8077291ba464cf0a10f1a6157f/gateway/platforms/api_server_runs.py#L1165-L1216))
 

@@ -54,6 +54,15 @@ export interface WireTaskEvent {
   readonly event?: TaskEvent;
   /** True for `run.completed`, `run.failed`, `run.cancelled`, `run.interrupted`. */
   readonly terminal: boolean;
+  /**
+   * The event (or run status) name, for the debug log only: a short identifier, never any text.
+   * Absent when the frame had no readable name.
+   */
+  readonly name?: string;
+  /** Text of a `message.delta` frame. The reply when `run.completed` carries no `output`. */
+  readonly delta?: string;
+  /** Text of a `message.interim` frame. The reply when there is no delta text and no `output`. */
+  readonly interim?: string;
 }
 
 export interface HermesWire {

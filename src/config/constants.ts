@@ -1003,10 +1003,9 @@ export const HERMES_CONNECT_TIMEOUT_MS = HERMES_CONNECTION.connectTimeoutMs;
  * - `maxTargetChars`, `maxParamKeys`, `maxParamStringChars`: bounds on a reply's action fields.
  *
  * Live Hermes adapter (tasks 21.10, 34.5, docs/hermes-integration.md sections D and E):
- * - `streamResumeMaxAttempts`: consecutive failed stream reopenings before each further retry also
- *   polls `GET /v1/runs/{id}`, in case the event buffer expired. Retries never stop by count.
  * - `streamResumeBaseDelayMs`, `streamResumeMaxDelayMs`: the wait between reopenings of a dropped
- *   stream (`?last_seq=`) doubles per failure up to the cap. A frame received resets the count.
+ *   stream (`?last_seq=`) doubles per failure up to the cap. A frame received resets the count. The
+ *   run's status (`GET /v1/runs/{id}`) is read after every stream end or drop, before the reopening.
  * - `maxResponseChars`: a larger HTTP body is refused unread.
  * - `maxSseLineChars`: one event-stream line longer than this ends the stream as invalid.
  */
@@ -1019,7 +1018,6 @@ export const TIER2 = {
   maxTargetChars: 64,
   maxParamKeys: 8,
   maxParamStringChars: 64,
-  streamResumeMaxAttempts: 3,
   streamResumeBaseDelayMs: 1_000,
   streamResumeMaxDelayMs: 15_000,
   maxResponseChars: 4_194_304,
